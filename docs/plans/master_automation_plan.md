@@ -24,29 +24,42 @@ Claude Code removes the air gap. It edits files directly. The five directives be
 After generating or modifying **any** `.py` file under `src/` or `tests/`, Claude Code MUST run the verification gate before doing anything else:
 
 ```bash
-source .venv/bin/activate && python scripts/check_sources.py && python -m pytest -q && lint-imports && ruff check . && ruff format --check . && mypy
+source .venv/bin/activate && python scripts/check_sources.py && python scripts/check_regression_tests.py && python -m pytest -q && lint-imports && ruff check . && ruff format --check . && mypy
 ```
 
-Both commands must exit 0. The gate runs after every logical edit, not once at the end of a task. When a task touches several files that only make sense together (for example a new module plus its test file), the gate runs as soon as the set is importable, and again at the end.
+All seven checks must exit 0. The seventh, `check_regression_tests.py`, was added by PI ruling 2026-11-05. The gate runs after every logical edit, not once at the end of a task. When a task touches several files that only make sense together (for example a new module plus its test file), the gate runs as soon as the set is importable, and again at the end.
 
-The gate is **not** satisfied by reading the code and believing it is correct. It is satisfied only by the two exit codes.
+The gate is **not** satisfied by reading the code and believing it is correct. It is satisfied only by the exit codes.
 
 ### Directive A2 — HALT ON RED
 
-If any test fails or `check_sources.py` reports a problem:
+If any test fails or any gate check reports a problem:
 
 1. Stop feature work immediately. No new files, no new functions, no "while I'm here" edits.
 2. Print the exact failing test names and the exact error output to the PI, verbatim.
-3. Fix the failure, or revert the edit that caused it, before touching anything else.
-4. Re-run the gate. Only a green gate ends the halt.
+3. A failing test is a finding, not an obstacle. The only permitted action is reverting the agent's own uncommitted change that caused it. Fixing anything else waits for the PI.
+4. Re-run the gate to confirm the revert restored green, and report.
 
-The repository is never left in a failing state at the end of a turn. If a fix cannot be found, the offending edit is reverted and the PI is told what was attempted and why it failed.
+The repository is never left in a failing state at the end of a turn.
+
+**Tests are never edited to make them pass (PI ruling 2026-11-05).** No existing test may be modified, deleted, skipped, marked xfail, or weakened. A test counts as existing once it is committed. If a test's expectation looks wrong, report it with the evidence and propose the change; do not make it. Tests carrying `@pytest.mark.regression` are append-only wherever they live, and `scripts/check_regression_tests.py` fails the gate if any test listed in `tests/regression_baseline.txt` stops collecting. Retiring a regression test is a PI decision, made by hand in its own commit.
 
 A warning is a failure. `pyproject.toml` sets `filterwarnings = ["error"]` deliberately; Claude Code must not add warning filters, `# noqa`, `# type: ignore`, or `pytest.mark.skip` to make red turn green. Suppression requires a PI ruling.
 
 ### Directive A3 — PRESERVATION OF INVARIANTS
 
-The following may NEVER be altered without an explicit PI approval quoted in the turn that makes the change:
+The following may NEVER be altered without an explicit PI approval quoted in the turn that makes the change. The PI ratified two tiers on 2026-11-05:
+
+| Tier | Files | Rule |
+|---|---|---|
+| **Propose-only** | `domain/money.py`, `engine/context.py`, `engine/portfolio.py`, `domain/orders.py` | Never edited by Claude Code. Claude Code writes the proposed diff in its reply; the PI applies it or signs it off. |
+| **Sign-off required** | `domain/execution.py`, `execution/friction.py`, `execution/broker.py` | May be edited only after explicit PI approval in the same session. |
+
+Both tiers cover every kind of edit, including formatting, import order, and docstrings.
+
+**Lint on protected files.** Fixers (`ruff check --fix`, `ruff format`) run only on files a change touches, never over protected files. Read-only checks still cover them. If a protected file fails one, Claude Code reports it; with PI approval the fix lands as its own commit, formatting only, no logic change, all seven gate checks green before and after.
+
+What each protected file guards:
 
 | Protected surface | File | What it guards |
 |---|---|---|

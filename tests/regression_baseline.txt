@@ -1,0 +1,17 @@
+# Regression tests are append-only (PI ruling 2026-11-05). One pytest node ID per line.
+# scripts/check_regression_tests.py fails if any line here no longer collects.
+# Add new ones with:  python scripts/check_regression_tests.py --append
+# Removing a line is a PI decision, made by hand in its own commit.
+tests/test_aggregation.py::TestNullVolumeIsNotAViolation::test_negative_volume_is_still_caught
+tests/test_aggregation.py::TestNullVolumeIsNotAViolation::test_null_price_is_still_caught
+tests/test_aggregation.py::TestNullVolumeIsNotAViolation::test_valid_bars_with_unknown_volume_pass
+tests/test_engine.py::TestCycle1PartialExits::test_cash_discrepancy_is_exactly_zero
+tests/test_engine.py::TestCycle1PartialExits::test_every_fill_satisfies_its_own_accounting_identity
+tests/test_engine.py::TestCycle1PartialExits::test_one_entry_three_partial_exits_is_exactly_one_trade
+tests/test_engine.py::TestCycle1PartialExits::test_only_the_final_exit_is_not_partial
+tests/test_engine.py::TestCycle1PartialExits::test_partial_exits_do_not_inflate_the_trade_count
+tests/test_engine.py::TestCycle1PartialExits::test_splitting_a_winner_across_exits_cannot_dilute_concentration
+tests/test_engine.py::TestCycle1PartialExits::test_sum_of_fill_cash_deltas_equals_change_in_cash
+tests/test_engine.py::TestCycle1PartialExits::test_the_trade_contains_all_four_fills
+tests/test_engine.py::TestCycle1PartialExits::test_trade_net_pnl_equals_the_sum_of_its_fill_cash_deltas
+tests/test_engine.py::TestCycle1PartialExits::test_trade_pnl_matches_hand_computation
