@@ -1,0 +1,59 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  gate:
+    name: Gate (Python 3.12)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          # Depth 1 is enough: the only git use in the tests is `git rev-parse HEAD`
+          # (tests/test_persistence.py via qtros.persistence.writer).
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Set up uv with Python 3.12
+        uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.12"
+          enable-cache: true
+          cache-dependency-glob: uv.lock
+
+      - name: Install dependencies from uv.lock
+        run: uv sync --extra dev --frozen
+
+      - name: "1/7 check_sources"
+        run: uv run --no-sync python scripts/check_sources.py
+
+      - name: "2/7 check_regression_tests"
+        run: uv run --no-sync python scripts/check_regression_tests.py
+
+      - name: "3/7 pytest"
+        run: uv run --no-sync python -m pytest -q
+
+      - name: "4/7 lint-imports"
+        run: uv run --no-sync lint-imports
+
+      - name: "5/7 ruff check"
+        run: uv run --no-sync ruff check .
+
+      - name: "6/7 ruff format --check"
+        run: uv run --no-sync ruff format --check .
+
+      - name: "7/7 mypy"
+        run: uv run --no-sync mypy
