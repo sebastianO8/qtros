@@ -1,0 +1,18 @@
+# Research profile: identical to phase1_baseline except the drawdown halt is effectively
+# off (limit 100%), so a multi-year run is not ended by its first bad stretch. The 10%
+# drawdown GATE in config/reporting/constitution_v3_2.yaml is untouched: a run under this
+# profile still FAILS scoring if its drawdown exceeds 10%. Use for measuring a strategy
+# over a whole period; never for a prop-firm style evaluation.
+# Added 2026-12-13 by the lead agent as an exploratory profile; adoption as the standard
+# research profile is a PI decision.
+schema_version: 1
+risk_limits_id: research_no_halt
+max_drawdown_pct: "100"
+max_drawdown_basis: MARK_TO_MARKET
+risk_per_trade_pct: "1"
+atr_stop_multiple: "2"
+atr_lookback_bars: 14
+max_concurrent_positions: 1
+max_lot: "5"
+max_notional_pct: "1000"
+on_limit_breach: HALT_RUN
