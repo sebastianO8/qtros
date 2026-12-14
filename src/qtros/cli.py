@@ -9,7 +9,7 @@ anything else is a bug and is allowed to traceback.
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Annotated, Final
+from typing import TYPE_CHECKING, Annotated, Final
 
 import typer
 
@@ -18,6 +18,10 @@ from qtros.configuration.models.source import DataSourceConfig
 from qtros.domain.enums import IngestMode
 from qtros.domain.errors import QtrosError
 from qtros.logging_setup import configure_logging
+
+if TYPE_CHECKING:
+    from qtros.analytics import PerformanceReport
+    from qtros.workflow import RunOutcome
 
 app: Final = typer.Typer(
     name="qtros",
@@ -105,6 +109,26 @@ def validate(
     typer.echo(f"config_hash   {hashes.config_hash}")
 
 
+def _gate_line(report: PerformanceReport, name: str) -> str:
+    """Return ``"value (VERDICT)"`` for the named gate check."""
+    check = next(c for c in report.gates.checks if c.name == name)
+    value = check.observed if check.observed is not None else "n/a"
+    return f"{value} ({check.verdict})"
+
+
+def _echo_validation(outcome: RunOutcome) -> None:
+    """Print the validation summary lines when the run carried a validation plan."""
+    validation = outcome.validation
+    if validation is None:
+        return
+    typer.echo(
+        f"segments      {len(outcome.segment_runs)} run, {len(outcome.segments_written)} written"
+    )
+    typer.echo(f"oos decay %   {_gate_line(outcome.report, 'oos_sharpe_decay_max_pct')}")
+    typer.echo(f"wfo pf        {_gate_line(outcome.report, 'wfo_min_profit_factor')}")
+    # Validation watermarks are already in the report's, printed with the others below.
+
+
 @app.command()
 def run(
     target: Annotated[str, typer.Argument(help="Backtest id or path to its YAML.")],
@@ -166,6 +190,7 @@ def run(
     )
     typer.echo(f"reconciled    {outcome.result.reconciliation.passed}   trusted {trusted}")
     typer.echo(f"gates         {report.gates.overall}   publishable {report.gates.publishable}")
+    _echo_validation(outcome)
     for mark in report.gates.watermarks:
         typer.secho(f"watermark     {mark}", fg=typer.colors.YELLOW)
     if outcome.written is not None:

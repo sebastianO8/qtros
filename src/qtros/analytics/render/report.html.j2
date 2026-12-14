@@ -27,7 +27,8 @@
 
 {% if not trusted %}<div class="banner fail">UNTRUSTED — this run did not reconcile or was produced from a dirty working tree. Figures below are not evidence.</div>{% endif %}
 {% for mark in watermarks %}<div class="banner warn">WATERMARK — {{ mark }}</div>{% endfor %}
-{% if gates.publishable %}<div class="banner pass">All in-sample gates passed with a sufficient sample. OOS decay and walk-forward remain NOT_EVALUATED.</div>{% endif %}
+{% if gates.publishable and validation %}<div class="banner pass">Every gate passed with a sufficient sample, the out-of-sample and walk-forward gates included.</div>
+{% elif gates.publishable %}<div class="banner pass">All in-sample gates passed with a sufficient sample. OOS decay and walk-forward remain NOT_EVALUATED.</div>{% endif %}
 
 <h2>Summary</h2>
 <div class="tiles">
@@ -54,6 +55,21 @@
 <tr><td><strong>{{ gates.kill_criterion.name }}</strong> (kill criterion)</td><td class="{{ gates.kill_criterion.verdict }}">{{ gates.kill_criterion.verdict }}</td><td class="num">{{ gates.kill_criterion.observed if gates.kill_criterion.observed is not none else "—" }}</td><td class="num">{{ gates.kill_criterion.threshold }}</td><td>{{ gates.kill_criterion.detail }}</td></tr>
 </table>
 <div class="sub">Overall: <span class="{{ gates.overall }}">{{ gates.overall }}</span> · sample {{ gates.sample_size }} of {{ gates.required_sample }} required · publishable: {{ "yes" if gates.publishable else "no" }}</div>
+
+{% if validation %}
+<h2>Validation — out-of-sample and walk-forward</h2>
+<table>
+<tr><th>Segment</th><th>Role</th><th>Nominal dates (end excluded)</th><th>First to last bar (UTC)</th><th class="num">Trades</th><th class="num">Net PnL</th><th class="num">Profit factor</th><th class="num">Sharpe</th><th>Flags</th></tr>
+{% for s in validation_segments %}<tr><td>{{ s.label }}</td><td>{{ s.role }}</td><td>{{ s.start }} to {{ s.end }}</td><td>{{ s.effective_start_utc.strftime("%Y-%m-%d") }} to {{ s.effective_end_utc.strftime("%Y-%m-%d") }}</td><td class="num">{{ s.trades.trade_count }}</td><td class="num">{{ s.trades.net_pnl }}</td><td class="num">{{ s.trades.profit_factor if s.trades.profit_factor is not none else "n/a" }}</td><td class="num">{{ s.sharpe.sharpe if s.sharpe.sharpe is not none else "n/a" }}</td><td>{% if s.thin %}thin (under {{ validation.min_segment_trades }} trades) {% endif %}{% if s.open_at_end %}open at end {% endif %}{% if s.overlaps_development %}overlaps development period {% endif %}{% if s.overlaps_development is none %}development period undeclared{% endif %}</td></tr>
+{% endfor %}
+</table>
+<table>
+<tr><th>Gate metric</th><th class="num">Value</th><th>Note</th></tr>
+<tr><td>Out-of-sample Sharpe decay %</td><td class="num">{{ validation.sharpe_decay_pct if validation.sharpe_decay_pct is not none else "n/a" }}</td><td>{{ validation.decay_reason }}</td></tr>
+<tr><td>Pooled walk-forward profit factor</td><td class="num">{{ validation.wfo_profit_factor if validation.wfo_profit_factor is not none else "n/a" }}</td><td>{% if validation.wfo_reason %}{{ validation.wfo_reason }}; {% endif %}{{ validation.wfo_trade_count }} trades across the windows</td></tr>
+</table>
+<div class="sub">Each walk-forward window is an independent run on a fresh account, so window figures do not sum to the in-sample or out-of-sample figures. Parameters are fixed throughout: nothing is re-fitted between windows.</div>
+{% endif %}
 
 <h2>Concentration (C-3) — top {{ concentration.top_n }} share of gross profit, {{ concentration.attribution }}</h2>
 <table>

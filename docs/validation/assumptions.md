@@ -547,6 +547,59 @@ multi-instrument pooling, where the period must be defined per instrument or poo
 
 ---
 
+## ASS-011 — Validation segments are cut from the full-range feature frame and run fresh
+
+| Field | Value |
+|---|---|
+| **Status** | Implemented 2026-12-13; awaiting PI confirmation |
+| **Severity if wrong** | **High** — decides whether the out-of-sample and walk-forward gates measure what they claim to |
+| **Implementation** | `engine/windowing.py` → `slice_feature_frame`, `segment_bounds_utc`; `engine/segments.py` → `run_segments`; `analytics/validation.py` → `score_validation`; `workflow.py` → `execute`, `validation_document` |
+| **Verified by** | `tests/test_segments.py`, `tests/test_validation_scoring.py`, `tests/test_validation_workflow.py` |
+
+### Statement
+
+1. Features are computed once over the whole `date_range`. Each validation segment is then
+   cut out of that finished frame by timestamp, `start 00:00 UTC <= ts_utc < end 00:00 UTC`
+   (half-open date bounds), and run as its own backtest.
+2. Each segment runs with fresh state: a new portfolio funded at `initial_cash`, a new risk
+   engine (peak reset, not halted), and a new strategy with empty state. Nothing carries
+   over from an earlier segment, and the full-range parent run is separate from all of them.
+3. A position open at a segment's last bar is excluded from that segment's statistics as
+   open-at-end (ASS-005 applied per segment).
+4. "Walk-forward" here means fixed parameters on consecutive windows. Nothing is re-fitted
+   between windows, so the pooled walk-forward profit factor (total gross profit over total
+   gross loss across the windows) is a measure of time-stability, not of the out-of-sample
+   behaviour of a re-optimised strategy. Walk-forward windows are independent runs and do
+   not sum to the in-sample or out-of-sample figures.
+5. A segment that overlaps the strategy's declared `development_period`, or any run whose
+   strategy declares none, watermarks the whole run as not publishable. An out-of-sample
+   result is only out of sample if the strategy was not designed on that period.
+
+### Rationale
+
+A value at row *t* of the feature frame depends only on rows at or before *t*, which the
+pipeline's prefix-invariance audit verifies, so cutting after computation leaks nothing from
+the future and spares each window a warm-up period. Fresh state per segment keeps one
+window's drawdown halt or equity from colouring the next. The watermark makes
+"out of sample" a checked claim rather than an assumed one.
+
+### Failure mode if wrong
+
+If a feature depended on the future, a window's early rows would carry information from
+after the cut and every segment figure would be optimistic. If state leaked between
+windows, a halt in one would silence the next. If the strategy was developed on a segment
+presented as out of sample, the decay gate would pass on a number that is in fact
+in-sample, and the run would look validated when it is not.
+
+### Review trigger
+
+Unseen data becoming available (a genuinely held-out period, which would replace the
+watermark logic for that period); adding parameter re-fitting between windows, at which
+point the pooled walk-forward profit factor is no longer a time-stability measure and this
+entry must be rewritten; any change to segment boundary semantics.
+
+---
+
 ## Change log
 
 | Date | Change |
@@ -554,3 +607,4 @@ multi-instrument pooling, where the period must be defined per instrument or poo
 | ARCH-006 | Registry created. ASS-001 … ASS-005 recorded as ratified. ASS-006 and ASS-007 raised from findings during test authoring. |
 | 2026-10-03 | ASS-008 (G-1 exposure caps) and ASS-009 (G-2 adverse-first drawdown halt) recorded as ratified. |
 | 2026-10-03 | ASS-010 (concentration denominator) recorded; sizing basis closed-equity ratified by PI (see `risk/sizing.py`). |
+| 2026-12-13 | ASS-011 (validation segments cut from the full-range feature frame, fresh state, fixed-parameter walk-forward) recorded; awaiting PI confirmation. |

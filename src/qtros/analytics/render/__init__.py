@@ -157,6 +157,16 @@ def render_report(
         feature_set_hash=result.feature_set_hash,
         scored_at=report.scored_at_utc.isoformat(),
         coverage=coverage,
+        validation=report.validation,
+        validation_segments=(
+            (
+                report.validation.in_sample,
+                report.validation.out_of_sample,
+                *report.validation.walk_forward,
+            )
+            if report.validation is not None
+            else ()
+        ),
     )
 
 

@@ -71,6 +71,11 @@ class RegistryEntry:
         reporting_id: Rulebook that scored the run.
         decision: Hand-authored decision, if any.
         mechanism_note: Hand-authored note, if any.
+        oos_sharpe_decay: Out-of-sample Sharpe decay gate as ``"observed (VERDICT)"``, or
+            ``None`` when the run carried no validation plan.
+        wfo_profit_factor: Pooled walk-forward profit factor gate, formatted the same way.
+        fully_evaluated: Whether every gate, the two validation gates included, was
+            evaluated.
     """
 
     run_id: str
@@ -94,6 +99,9 @@ class RegistryEntry:
     reporting_id: str
     decision: str | None = None
     mechanism_note: str = ""
+    oos_sharpe_decay: str | None = None
+    wfo_profit_factor: str | None = None
+    fully_evaluated: bool = False
 
     @property
     def outlier_check(self) -> str:
@@ -145,6 +153,23 @@ def _read_json(path: Path) -> Mapping[str, Any]:
     return payload
 
 
+def _gate_summary(gates: Mapping[str, Any], name: str) -> str | None:
+    """Return ``"observed (VERDICT)"`` for the named gate, or ``None`` if not evaluated.
+
+    Older result directories predate the validation gates or carry them as
+    ``NOT_EVALUATED``; both read as ``None``.
+    """
+    for check in gates.get("checks", ()):
+        if check.get("name") != name:
+            continue
+        verdict = str(check.get("verdict", ""))
+        if verdict == "NOT_EVALUATED":
+            return None
+        observed = check.get("observed")
+        return f"{observed if observed is not None else 'n/a'} ({verdict})"
+    return None
+
+
 def scan_results(
     results_root: Path, decisions: Mapping[str, RegistryDecision] | None = None
 ) -> tuple[RegistryEntry, ...]:
@@ -156,7 +181,9 @@ def scan_results(
 
     Returns:
         Entries sorted by run timestamp, newest first. Directories lacking either
-        artifact are skipped with a log line rather than failing the export.
+        artifact are skipped with a log line rather than failing the export. Only the
+        top level is scanned: a validation run's ``segments/`` children live inside the
+        parent's directory and are never separate rows.
     """
     decisions = decisions or {}
     entries: list[RegistryEntry] = []
@@ -200,6 +227,9 @@ def scan_results(
                 reporting_id=str(performance.get("reporting_id", "")),
                 decision=decision.decision if decision else None,
                 mechanism_note=decision.mechanism_note if decision else "",
+                oos_sharpe_decay=_gate_summary(gates, "oos_sharpe_decay_max_pct"),
+                wfo_profit_factor=_gate_summary(gates, "wfo_min_profit_factor"),
+                fully_evaluated="not_evaluated" in gates and not gates["not_evaluated"],
             )
         )
     entries.sort(key=lambda e: (e.run_at_utc, e.run_id), reverse=True)
@@ -224,8 +254,8 @@ def render_registry_markdown(entries: Sequence[RegistryEntry]) -> str:
         "`config/registry/decisions.yaml`.",
         "",
         "| Run | Experiment | Strategy | Trades | Sharpe | PF | Max DD % | Net PnL | Result "
-        "| Outlier Check | Trusted | Decision |",
-        "|---|---|---|---:|---:|---:|---:|---:|---|---|---|---|",
+        "| Outlier Check | Trusted | Decision | OOS Decay % | WFO PF |",
+        "|---|---|---|---:|---:|---:|---:|---:|---|---|---|---|---:|---:|",
     ]
     for e in entries:
         cells = (
@@ -241,10 +271,12 @@ def render_registry_markdown(entries: Sequence[RegistryEntry]) -> str:
             e.outlier_check,
             f"{'yes' if e.trusted else 'NO'}{' !' if e.watermarks else ''}",
             e.decision or "-",
+            e.oos_sharpe_decay or "n/a",
+            e.wfo_profit_factor or "n/a",
         )
         lines.append("| " + " | ".join(cells) + " |")
     if not entries:
-        lines.append("| - | no completed runs | | | | | | | | | | |")
+        lines.append("| - | no completed runs | | | | | | | | | | | | |")
     lines.append("")
     return "\n".join(lines)
 

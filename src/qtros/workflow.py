@@ -18,14 +18,14 @@ Two decisions live here rather than in the layers below:
 from __future__ import annotations
 
 import json
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, datetime, time
 from decimal import Decimal
 from typing import TYPE_CHECKING, Final
 
 import structlog
 
-from qtros.analytics import PerformanceReport, analyze
+from qtros.analytics import PerformanceReport, analyze, score_validation
 from qtros.analytics.render import render_report
 from qtros.configuration.registry import StrategyRegistry, strategy_registry
 from qtros.data.coverage import analyze_coverage
@@ -35,19 +35,25 @@ from qtros.data.store import WarehouseStore
 from qtros.domain.enums import IngestMode
 from qtros.domain.errors import CoverageError
 from qtros.domain.identifiers import InstrumentId, RunId
-from qtros.engine.builder import RunComponents, run_from_config
+from qtros.engine.backtester import ReconciliationFailedError
+from qtros.engine.builder import RunComponents, build_run, compute_features, run_from_config
+from qtros.engine.segments import run_segments
+from qtros.persistence.serialize import to_jsonable
 from qtros.persistence.writer import RunWriter, WrittenRun, run_id_for
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
     from pathlib import Path
 
     import polars as pl
 
+    from qtros.analytics.validation import ValidationScore
     from qtros.configuration.loader import ResolvedBacktestConfig
     from qtros.configuration.models.source import DataSourceConfig
     from qtros.domain.data_contracts import CoverageReport, DatasetFingerprint, IngestionReport
     from qtros.domain.timekeeping import SessionCalendar
     from qtros.engine.backtester import BacktestResult
+    from qtros.engine.segments import SegmentRun
 
 _LOGGER: Final = structlog.get_logger(__name__)
 
@@ -101,6 +107,11 @@ class RunOutcome:
         loaded: The bars and their provenance.
         written: Where artifacts landed, or ``None`` if writing was disabled.
         html: The rendered report, or ``None`` if rendering was disabled.
+        validation: The validation plan's score, or ``None`` when the configuration
+            carries no plan.
+        segment_runs: Each segment's run, in plan order; empty without a plan.
+        segments_written: Where each segment's artifacts landed, in plan order; empty
+            without a plan or when writing was disabled.
     """
 
     run_id: RunId
@@ -110,6 +121,9 @@ class RunOutcome:
     loaded: LoadedBars
     written: WrittenRun | None
     html: str | None
+    validation: ValidationScore | None = None
+    segment_runs: tuple[SegmentRun, ...] = ()
+    segments_written: tuple[WrittenRun, ...] = field(default=())
 
 
 _FRACTION_DISPLAY: Final[Decimal] = Decimal("0.000001")
@@ -265,6 +279,70 @@ def load_bars(
     )
 
 
+SEGMENTS_DIRECTORY: Final[str] = "segments"
+"""Sub-directory of a validation run's directory holding one child run per segment."""
+
+
+def validation_document(
+    resolved: ResolvedBacktestConfig,
+    score: ValidationScore,
+    runs: Sequence[SegmentRun],
+    segment_ids: Sequence[RunId],
+    *,
+    parent_run_id: RunId,
+) -> dict[str, object]:
+    """Return the JSON-ready body of ``validation.json``.
+
+    Args:
+        resolved: The parent configuration; must carry a validation plan.
+        score: The scored plan.
+        runs: The segment runs, in plan order.
+        segment_ids: Each segment's child run id, in the same order.
+        parent_run_id: The parent run's identifier.
+
+    Returns:
+        The plan, one entry per segment, both gate metrics with the reason either is
+        undefined, and the validation watermarks. Decimals are exact strings.
+    """
+    scores = (score.in_sample, score.out_of_sample, *score.walk_forward)
+    segments: list[dict[str, object]] = []
+    for seg_score, run, child_id in zip(scores, runs, segment_ids, strict=True):
+        segments.append(
+            {
+                "label": seg_score.label,
+                "role": to_jsonable(seg_score.role),
+                "start": seg_score.start.isoformat(),
+                "end": seg_score.end.isoformat(),
+                "effective_start_utc": to_jsonable(seg_score.effective_start_utc),
+                "effective_end_utc": to_jsonable(seg_score.effective_end_utc),
+                "child_run_id": str(child_id),
+                "child_run_hash": seg_score.child_run_hash,
+                "bars_processed": run.result.bars_processed,
+                "trade_count": seg_score.trades.trade_count,
+                "net_pnl": to_jsonable(seg_score.trades.net_pnl),
+                "profit_factor": to_jsonable(seg_score.trades.profit_factor),
+                "sharpe": to_jsonable(seg_score.sharpe.sharpe),
+                "sharpe_reason": seg_score.sharpe.reason,
+                "reconciled": run.result.reconciliation.passed,
+                "halted_at_end": run.result.halted_at_end,
+                "open_at_end": seg_score.open_at_end,
+                "thin": seg_score.thin,
+                "overlaps_development": seg_score.overlaps_development,
+            }
+        )
+    return {
+        "parent_run_id": str(parent_run_id),
+        "plan": to_jsonable(resolved.backtest.validation),
+        "segments": segments,
+        "sharpe_decay_pct": to_jsonable(score.sharpe_decay_pct),
+        "sharpe_decay_reason": score.decay_reason,
+        "wfo_profit_factor": to_jsonable(score.wfo_profit_factor),
+        "wfo_reason": score.wfo_reason,
+        "wfo_trade_count": score.wfo_trade_count,
+        "watermarks": list(score.watermarks),
+    }
+
+
 def execute(
     resolved: ResolvedBacktestConfig,
     *,
@@ -301,29 +379,90 @@ def execute(
     loaded = load_bars(
         resolved, warehouse_path=warehouse_path, calendar=calendar, allow_gaps=allow_gaps
     )
-    components, result = run_from_config(resolved, loaded.frame, registry=registry)
     extra = (WATERMARK_COVERAGE,) if not loaded.accepted else ()
     coverage = loaded.summary()
+    plan = resolved.backtest.validation
+
+    segment_runs: tuple[SegmentRun, ...] = ()
+    validation: ValidationScore | None = None
+    if plan is None:
+        components, result = run_from_config(resolved, loaded.frame, registry=registry)
+    else:
+        # One feature frame over the whole range; the parent runs on all of it and every
+        # segment is cut from the same frame (see qtros.engine.segments).
+        feature_frame = compute_features(resolved, loaded.frame)
+        components = build_run(resolved, feature_frame, registry=registry)
+        result = components.run()
+        segment_runs = run_segments(resolved, feature_frame, registry=registry)
+        for segment_run in segment_runs:
+            if not segment_run.result.trusted:  # the backtester raises first; belt and braces
+                raise ReconciliationFailedError(
+                    "a validation segment did not reconcile; the whole run is untrusted",
+                    segment=segment_run.segment.label,
+                )
+        validation = score_validation(segment_runs, resolved, components.calendar)
     report = analyze(
-        result, resolved, components.calendar, scored_at_utc=run_at, extra_watermarks=extra
+        result,
+        resolved,
+        components.calendar,
+        scored_at_utc=run_at,
+        extra_watermarks=extra,
+        validation=validation,
     )
     run_id = run_id_for(resolved.strategy.experiment_id, components.hashes, run_at)
 
-    html: str | None = None
-    if render:
-        html = render_report(
-            report,
-            result,
-            run_id=str(run_id),
+    def _render(
+        run_report: PerformanceReport,
+        run_result: BacktestResult,
+        run_components: RunComponents,
+        rendered_id: RunId,
+    ) -> str:
+        return render_report(
+            run_report,
+            run_result,
+            run_id=str(rendered_id),
             hashes={
-                "run_hash": components.hashes.run_hash,
-                "report_hash": components.hashes.report_hash,
-                "config_hash": components.hashes.config_hash,
+                "run_hash": run_components.hashes.run_hash,
+                "report_hash": run_components.hashes.report_hash,
+                "config_hash": run_components.hashes.config_hash,
             },
             coverage=coverage,
         )
 
+    html: str | None = _render(report, result, components, run_id) if render else None
+
+    # Everything is computed before anything is written: a failure in scoring or
+    # rendering a segment leaves no half-written run directory behind.
+    segment_ids: tuple[RunId, ...] = tuple(
+        run_id_for(r.resolved.strategy.experiment_id, r.components.hashes, run_at)
+        for r in segment_runs
+    )
+    segment_reports: tuple[PerformanceReport, ...] = tuple(
+        analyze(
+            r.result,
+            r.resolved,
+            r.components.calendar,
+            scored_at_utc=run_at,
+            extra_watermarks=extra,
+        )
+        for r in segment_runs
+    )
+    segment_html: tuple[str | None, ...] = tuple(
+        _render(rep, r.result, r.components, rid) if render else None
+        for rep, r, rid in zip(segment_reports, segment_runs, segment_ids, strict=True)
+    )
+    extra_files: dict[str, str] = {
+        "coverage.json": json.dumps(coverage, indent=2, sort_keys=True) + "\n",
+        **({"report.html": html} if html is not None else {}),
+    }
+    if validation is not None:
+        document = validation_document(
+            resolved, validation, segment_runs, segment_ids, parent_run_id=run_id
+        )
+        extra_files["validation.json"] = json.dumps(document, indent=2, sort_keys=True) + "\n"
+
     written: WrittenRun | None = None
+    segments_written: list[WrittenRun] = []
     if write:
         written = RunWriter(results_root, repo_root=repo_root).write(
             components,
@@ -332,11 +471,27 @@ def execute(
             dataset_fingerprint=loaded.fingerprint,
             run_at_utc=run_at,
             lookup_git=repo_root is not None,
-            extra_text_files={
-                "coverage.json": json.dumps(coverage, indent=2, sort_keys=True) + "\n",
-                **({"report.html": html} if html is not None else {}),
-            },
+            extra_text_files=extra_files,
         )
+        if segment_runs:
+            child_writer = RunWriter(written.directory / SEGMENTS_DIRECTORY, repo_root=repo_root)
+            for seg_run, seg_report, seg_html in zip(
+                segment_runs, segment_reports, segment_html, strict=True
+            ):
+                segments_written.append(
+                    child_writer.write(
+                        seg_run.components,
+                        seg_run.result,
+                        seg_report,
+                        dataset_fingerprint=loaded.fingerprint,
+                        run_at_utc=run_at,
+                        lookup_git=repo_root is not None,
+                        extra_text_files={
+                            "coverage.json": extra_files["coverage.json"],
+                            **({"report.html": seg_html} if seg_html is not None else {}),
+                        },
+                    )
+                )
 
     _LOGGER.info(
         "workflow.run_complete",
@@ -345,6 +500,7 @@ def execute(
         overall=str(report.gates.overall),
         publishable=report.gates.publishable,
         written=str(written.directory) if written else None,
+        segments=len(segment_runs),
     )
     return RunOutcome(
         run_id=run_id,
@@ -354,6 +510,9 @@ def execute(
         loaded=loaded,
         written=written,
         html=html,
+        validation=validation,
+        segment_runs=segment_runs,
+        segments_written=tuple(segments_written),
     )
 
 
@@ -390,9 +549,11 @@ def ingest_source(
 
 __all__ = [
     "BASE_INPUT_COLUMNS",
+    "SEGMENTS_DIRECTORY",
     "LoadedBars",
     "RunOutcome",
     "execute",
     "ingest_source",
     "load_bars",
+    "validation_document",
 ]
