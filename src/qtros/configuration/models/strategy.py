@@ -20,6 +20,7 @@ from qtros.configuration.models.base import (
     StrictDecimal,
     provenance,
 )
+from qtros.configuration.models.daterange import DateRangeConfig
 from qtros.domain.enums import SignificanceTier, Timeframe
 
 STANDARD_MIN_TRADES: int = 400
@@ -96,6 +97,9 @@ class StrategyConfig(QtrosConfig):
         significance: The significance policy (run-affecting under G-5).
         declared_at_utc: When the hypothesis and policy were declared. Hash-relevant, so
             a post-hoc edit is visible as a later declaration.
+        development_period: Optional dates the strategy's rules were designed on.
+            Run-affecting, so declaring or changing it mints a new run hash. Absent
+            (``None``) is omitted from hashing.
     """
 
     strategy_id: str = Field(min_length=1, pattern=r"^[a-z][a-z0-9_]*$")
@@ -106,6 +110,9 @@ class StrategyConfig(QtrosConfig):
     parameters: Mapping[str, StrictDecimal | int | bool | str] = Field(default_factory=dict)
     significance: SignificancePolicyConfig = Field(**provenance(ProvenanceClass.RUN_AFFECTING))
     declared_at_utc: datetime
+    development_period: DateRangeConfig | None = Field(
+        default=None, **provenance(ProvenanceClass.RUN_AFFECTING)
+    )
 
     @field_validator("strategy_version")
     @classmethod

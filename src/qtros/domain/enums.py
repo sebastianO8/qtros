@@ -411,3 +411,16 @@ class GateVerdict(StrEnum):
     """The metric was computed but the trade count is below the significance floor."""
     NOT_EVALUATED = "NOT_EVALUATED"
     """The gate needs inputs a single in-sample run cannot provide (OOS decay, WFO)."""
+
+
+class SegmentRole(StrEnum):
+    """Role a date segment plays in a validation plan."""
+
+    IN_SAMPLE = "IN_SAMPLE"
+    """The period the strategy was developed and tuned on."""
+
+    OUT_OF_SAMPLE = "OUT_OF_SAMPLE"
+    """A held-out period the strategy was not tuned on."""
+
+    WALK_FORWARD = "WALK_FORWARD"
+    """One window of a contiguous walk-forward sequence."""

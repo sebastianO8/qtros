@@ -22,6 +22,7 @@ from qtros.configuration.loader import (
     ConfigLoader,
     ResolvedBacktestConfig,
     load_yaml_document,
+    with_segment,
 )
 from qtros.configuration.models import (
     BacktestConfig,
@@ -40,11 +41,14 @@ from qtros.configuration.models import (
     ReportingConfig,
     RiskLimitsConfig,
     RuntimeConfig,
+    SegmentConfig,
     SharpeConventionConfig,
     SignificancePolicyConfig,
     StrategyConfig,
     StrategyRef,
     StrictDecimal,
+    ValidationPlanConfig,
+    WalkForwardConfig,
     provenance,
 )
 from qtros.configuration.registry import (
@@ -76,6 +80,7 @@ __all__ = [
     "ResolvedBacktestConfig",
     "RiskLimitsConfig",
     "RuntimeConfig",
+    "SegmentConfig",
     "SharpeConventionConfig",
     "SignificancePolicyConfig",
     "StrategyConfig",
@@ -83,10 +88,13 @@ __all__ = [
     "StrategyRegistry",
     "StrategyRegistryError",
     "StrictDecimal",
+    "ValidationPlanConfig",
+    "WalkForwardConfig",
     "canonical_json",
     "compute_hashes",
     "load_yaml_document",
     "partition",
     "provenance",
     "strategy_registry",
+    "with_segment",
 ]

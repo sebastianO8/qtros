@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from qtros.configuration.models.backtest import (
     BacktestConfig,
-    DateRangeConfig,
     PathsConfig,
     RuntimeConfig,
     StrategyRef,
@@ -22,6 +21,7 @@ from qtros.configuration.models.calendar import (
     SessionWindowConfig,
     WeekBoundaryConfig,
 )
+from qtros.configuration.models.daterange import DateRangeConfig
 from qtros.configuration.models.execution import ExecutionConfig
 from qtros.configuration.models.features import FeatureSetConfig, TransformRefConfig
 from qtros.configuration.models.friction import FrictionConfig
@@ -35,6 +35,11 @@ from qtros.configuration.models.reporting import (
 from qtros.configuration.models.risk import RiskLimitsConfig
 from qtros.configuration.models.source import ColumnMappingConfig, DataSourceConfig
 from qtros.configuration.models.strategy import SignificancePolicyConfig, StrategyConfig
+from qtros.configuration.models.validation import (
+    SegmentConfig,
+    ValidationPlanConfig,
+    WalkForwardConfig,
+)
 
 __all__ = [
     "BacktestConfig",
@@ -54,6 +59,7 @@ __all__ = [
     "ReportingConfig",
     "RiskLimitsConfig",
     "RuntimeConfig",
+    "SegmentConfig",
     "SessionWindowConfig",
     "SharpeConventionConfig",
     "SignificancePolicyConfig",
@@ -62,6 +68,8 @@ __all__ = [
     "StrictDecimal",
     "TimeZoneName",
     "TransformRefConfig",
+    "ValidationPlanConfig",
+    "WalkForwardConfig",
     "WeekBoundaryConfig",
     "provenance",
     "reject_float_input",

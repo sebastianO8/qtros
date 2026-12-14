@@ -34,6 +34,8 @@ from qtros.domain.errors import ConfigurationError
 if TYPE_CHECKING:
     from pathlib import Path
 
+    from qtros.configuration.models.validation import SegmentConfig
+
 CURRENT_SCHEMA_VERSION: Final[int] = 1
 
 CONFIG_FAMILIES: Final[Mapping[str, str]] = {
@@ -93,6 +95,33 @@ class ResolvedBacktestConfig(QtrosConfig):
     def hashes(self) -> ConfigHashes:
         """Return the three Directive 10 hashes for this resolved configuration."""
         return compute_hashes(self)
+
+
+def with_segment(
+    resolved: ResolvedBacktestConfig, segment: SegmentConfig
+) -> ResolvedBacktestConfig:
+    """Return a copy of a resolved configuration restricted to one segment.
+
+    The backtest gets ``segment=segment`` and ``validation=None``; everything else is
+    carried over unchanged. Both models are rebuilt through their constructors, so every
+    validator runs again (the segment must lie inside ``date_range``).
+
+    Args:
+        resolved: The parent configuration, usually one carrying a validation plan.
+        segment: The segment this child run covers.
+
+    Returns:
+        A new resolved configuration. Its run hash differs from the parent's and from every
+        other segment's; its report hash is unchanged.
+    """
+    fields = {
+        name: getattr(resolved.backtest, name) for name in type(resolved.backtest).model_fields
+    }
+    fields.update(segment=segment, validation=None)
+    backtest = BacktestConfig(**fields)
+    parts = {name: getattr(resolved, name) for name in type(resolved).model_fields}
+    parts["backtest"] = backtest
+    return ResolvedBacktestConfig(**parts)
 
 
 # --------------------------------------------------------------------------------------

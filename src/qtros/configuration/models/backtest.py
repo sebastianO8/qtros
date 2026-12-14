@@ -7,35 +7,21 @@ keys, no overlay chains — one resolution step, one artifact.
 
 from __future__ import annotations
 
-from datetime import date
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from pydantic import Field, model_validator
 
 from qtros.configuration.models.base import ProvenanceClass, QtrosConfig, StrictDecimal, provenance
+from qtros.configuration.models.daterange import DateRangeConfig
 from qtros.configuration.models.execution import ExecutionConfig
+from qtros.configuration.models.validation import SegmentConfig, ValidationPlanConfig
+
+if TYPE_CHECKING:
+    from datetime import date
 
 _LOG_LEVELS = frozenset({"DEBUG", "INFO", "WARNING", "ERROR"})
 _LOG_FORMATS = frozenset({"json", "console"})
-
-
-class DateRangeConfig(QtrosConfig):
-    """Inclusive start, exclusive end, so adjacent ranges tile without overlap.
-
-    Attributes:
-        start: First trading date included.
-        end: First date excluded.
-    """
-
-    start: date
-    end: date
-
-    @model_validator(mode="after")
-    def _ordered(self) -> DateRangeConfig:
-        """Require a non-empty range."""
-        if self.end <= self.start:
-            raise ValueError("date_range.end must be after date_range.start")
-        return self
 
 
 class StrategyRef(QtrosConfig):
@@ -108,6 +94,12 @@ class BacktestConfig(QtrosConfig):
         rng_seed: Seed for any stochastic component. Run-affecting even though Phase 1
             has none, so adding one later does not change the hash of old runs.
         initial_cash: Starting balance in the quote currency.
+        validation: Optional validation plan (in-sample / out-of-sample split and
+            walk-forward windows). Run-affecting. Every range must lie inside
+            ``date_range``. Mutually exclusive with ``segment``.
+        segment: Optional single date segment: the partition one child run of a plan
+            covers. Run-affecting, so each segment hashes distinctly. Must lie inside
+            ``date_range``. Mutually exclusive with ``validation``.
         paths: Operational.
         runtime: Operational.
     """
@@ -124,6 +116,10 @@ class BacktestConfig(QtrosConfig):
     reporting_ref: str = Field(min_length=1, **provenance(ProvenanceClass.REPORT_AFFECTING))
     rng_seed: int = 0
     initial_cash: StrictDecimal
+    validation: ValidationPlanConfig | None = Field(
+        default=None, **provenance(ProvenanceClass.RUN_AFFECTING)
+    )
+    segment: SegmentConfig | None = Field(default=None, **provenance(ProvenanceClass.RUN_AFFECTING))
     paths: PathsConfig = Field(
         default_factory=PathsConfig, **provenance(ProvenanceClass.OPERATIONAL)
     )
@@ -136,4 +132,33 @@ class BacktestConfig(QtrosConfig):
         """Require a positive starting balance."""
         if self.initial_cash <= 0:
             raise ValueError("initial_cash must be positive")
+        return self
+
+    @model_validator(mode="after")
+    def _plan_inside_date_range(self) -> BacktestConfig:
+        """Require every validation range and the segment to lie inside ``date_range``.
+
+        Raises:
+            ValueError: If a range falls outside ``date_range``, or both ``validation``
+                and ``segment`` are set.
+        """
+        if self.validation is not None and self.segment is not None:
+            raise ValueError("validation and segment may not both be set")
+        outer = self.date_range
+        ranges: list[tuple[str, date, date]] = []
+        if self.validation is not None:
+            plan = self.validation
+            ranges.append(("validation.in_sample", plan.in_sample.start, plan.in_sample.end))
+            ranges.append(
+                ("validation.out_of_sample", plan.out_of_sample.start, plan.out_of_sample.end)
+            )
+            ranges.extend(
+                (f"validation.walk_forward.windows[{index}]", window.start, window.end)
+                for index, window in enumerate(plan.walk_forward.windows)
+            )
+        if self.segment is not None:
+            ranges.append((f"segment {self.segment.label!r}", self.segment.start, self.segment.end))
+        for name, start, end in ranges:
+            if start < outer.start or end > outer.end:
+                raise ValueError(f"{name} must lie inside date_range")
         return self
