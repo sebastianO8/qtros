@@ -40,3 +40,9 @@ significance:
   tier: STANDARD
   min_trades: 400
 declared_at_utc: "2026-10-12T00:00:00+00:00"
+# The dates this strategy's rules were designed on (see the in-sample warning above). Any
+# test window that overlaps them is not a fresh test, and the run is stamped accordingly.
+# Declared 2026-12-13; this changes the run hash of every config that uses this strategy.
+development_period:
+  start: 2023-01-01
+  end: 2026-01-01
