@@ -27,11 +27,19 @@ from qtros.analytics.metrics import (
     DrawdownResult,
     SharpeResult,
     TradeStatistics,
+    curve_sharpe,
     daily_equity,
     drawdown,
     periodic_returns,
     sharpe_ratio,
     trade_statistics,
+)
+from qtros.analytics.validation import (
+    SegmentScore,
+    ValidationScore,
+    pooled_profit_factor,
+    score_validation,
+    sharpe_decay_pct,
 )
 from qtros.domain.enums import ExecutionTiming, PathAssumption
 
@@ -60,6 +68,7 @@ class PerformanceReport:
         daily_points: Daily equity used for returns.
         trusted: Whether the run reconciled.
         scored_at_utc: When the scoring ran.
+        validation: Per-segment scores of a validation plan, when one was run.
     """
 
     strategy_id: str
@@ -74,6 +83,7 @@ class PerformanceReport:
     daily_points: int
     trusted: bool
     scored_at_utc: datetime
+    validation: ValidationScore | None = None
 
 
 def watermarks_for(result: BacktestResult, resolved: ResolvedBacktestConfig) -> tuple[str, ...]:
@@ -98,6 +108,7 @@ def analyze(
     *,
     scored_at_utc: datetime | None = None,
     extra_watermarks: Sequence[str] = (),
+    validation: ValidationScore | None = None,
 ) -> PerformanceReport:
     """Score a run under its reporting configuration.
 
@@ -109,14 +120,16 @@ def analyze(
         scored_at_utc: Override the scoring timestamp, for reproducible artifacts.
         extra_watermarks: Conditions the caller already knows disqualify the run, such
             as unclean data coverage.
+        validation: Out-of-sample and walk-forward scores from
+            :func:`~qtros.analytics.validation.score_validation`. When given, the two
+            validation gates are evaluated and its watermarks join the report's.
 
     Returns:
         The report.
     """
     reporting = resolved.reporting
     stats = trade_statistics(result.trades)
-    points = daily_equity(result.equity_curve, calendar, reporting.sharpe.return_basis)
-    sharpe = sharpe_ratio(periodic_returns(points, reporting.sharpe.return_type), reporting.sharpe)
+    sharpe, daily_points = curve_sharpe(result.equity_curve, calendar, reporting.sharpe)
     dd = drawdown(result.equity_curve)
     conc = concentration(result.trades, reporting.concentration, calendar)
     attr = attribute(
@@ -130,6 +143,7 @@ def analyze(
         reporting=reporting,
         significance=resolved.strategy.significance,
         watermarks=(*watermarks_for(result, resolved), *extra_watermarks),
+        validation=validation,
     )
     return PerformanceReport(
         strategy_id=result.strategy_id,
@@ -141,9 +155,10 @@ def analyze(
         concentration=conc,
         attribution=attr,
         gates=gates,
-        daily_points=len(points),
+        daily_points=daily_points,
         trusted=result.trusted,
         scored_at_utc=scored_at_utc or datetime.now(UTC),
+        validation=validation,
     )
 
 
@@ -155,8 +170,10 @@ __all__ = [
     "GateCheck",
     "GateReport",
     "PerformanceReport",
+    "SegmentScore",
     "SharpeResult",
     "TradeStatistics",
+    "ValidationScore",
     "analyze",
     "attribute",
     "concentration",
@@ -164,6 +181,9 @@ __all__ = [
     "drawdown",
     "evaluate_gates",
     "periodic_returns",
+    "pooled_profit_factor",
+    "score_validation",
+    "sharpe_decay_pct",
     "sharpe_ratio",
     "trade_statistics",
     "watermarks_for",

@@ -7,9 +7,13 @@ insufficient sample, and collapsing that to a boolean is how a promising early n
 becomes a false belief.
 
 Two gates — out-of-sample Sharpe decay and walk-forward profit factor — cannot be
-evaluated from a single in-sample run and are reported ``NOT_EVALUATED``. A run is
-*publishable* only when every in-sample gate passes, nothing is unevaluated by reason of
-sample size, and no watermark is present.
+evaluated from a single in-sample run. Without a
+:class:`~qtros.analytics.validation.ValidationScore` they are reported ``NOT_EVALUATED``;
+with one, they are scored like every other metric gate, with the plan's per-segment trade
+floor (decay) or the strategy's significance floor over all windows (walk-forward) as the
+sample requirement, and the score's watermarks join the report's. A run is *publishable*
+only when every evaluated gate passes, nothing is unevaluated by reason of sample size,
+and no watermark is present.
 """
 
 from __future__ import annotations
@@ -25,6 +29,7 @@ if TYPE_CHECKING:
 
     from qtros.analytics.concentration import ConcentrationResult
     from qtros.analytics.metrics import DrawdownResult, SharpeResult, TradeStatistics
+    from qtros.analytics.validation import ValidationScore
     from qtros.configuration.models.reporting import ReportingConfig
     from qtros.configuration.models.strategy import SignificancePolicyConfig
 
@@ -87,6 +92,11 @@ class GateReport:
             and self.kill_criterion.verdict is not GateVerdict.FAIL
         )
 
+    @property
+    def fully_evaluated(self) -> bool:
+        """Return whether every gate was evaluated, the validation gates included."""
+        return not self.not_evaluated
+
 
 def _metric_gate(
     name: str,
@@ -126,6 +136,7 @@ def evaluate_gates(
     reporting: ReportingConfig,
     significance: SignificancePolicyConfig,
     watermarks: Sequence[str] = (),
+    validation: ValidationScore | None = None,
 ) -> GateReport:
     """Score a run against its rulebook.
 
@@ -137,6 +148,9 @@ def evaluate_gates(
         reporting: Thresholds and conventions.
         significance: Trade-count floor (G-5: part of the run identity).
         watermarks: Conditions already known to disqualify the run.
+        validation: Segment scores of a validation plan. When given, the out-of-sample
+            decay and walk-forward profit factor gates are evaluated instead of reported
+            ``NOT_EVALUATED``, and its watermarks are appended to ``watermarks``.
 
     Returns:
         The gate report.
@@ -206,17 +220,47 @@ def evaluate_gates(
         )
     )
 
-    not_evaluated = ("oos_sharpe_decay_max_pct", "wfo_min_profit_factor")
-    checks.extend(
-        GateCheck(
-            name,
-            GateVerdict.NOT_EVALUATED,
-            None,
-            getattr(gates, name),
-            "requires out-of-sample or walk-forward runs",
+    not_evaluated: tuple[str, ...]
+    all_watermarks: tuple[str, ...] = tuple(watermarks)
+    if validation is None:
+        not_evaluated = ("oos_sharpe_decay_max_pct", "wfo_min_profit_factor")
+        checks.extend(
+            GateCheck(
+                name,
+                GateVerdict.NOT_EVALUATED,
+                None,
+                getattr(gates, name),
+                "requires out-of-sample or walk-forward runs",
+            )
+            for name in not_evaluated
         )
-        for name in not_evaluated
-    )
+    else:
+        not_evaluated = ()
+        all_watermarks = (*all_watermarks, *validation.watermarks)
+        floor = validation.min_segment_trades
+        decay = validation.sharpe_decay_pct
+        pooled_pf = validation.wfo_profit_factor
+        checks.extend(
+            (
+                _metric_gate(
+                    "oos_sharpe_decay_max_pct",
+                    decay,
+                    gates.oos_sharpe_decay_max_pct,
+                    sufficient=validation.in_sample.trades.trade_count >= floor
+                    and validation.out_of_sample.trades.trade_count >= floor,
+                    passes=decay is not None and decay <= gates.oos_sharpe_decay_max_pct,
+                    undefined_reason=validation.decay_reason,
+                ),
+                _metric_gate(
+                    "wfo_min_profit_factor",
+                    pooled_pf,
+                    gates.wfo_min_profit_factor,
+                    sufficient=validation.wfo_trade_count >= significance.min_trades,
+                    passes=pooled_pf is not None and pooled_pf >= gates.wfo_min_profit_factor,
+                    undefined_reason=validation.wfo_reason,
+                ),
+            )
+        )
 
     lifetime = concentration.lifetime
     if lifetime.breached is None:
@@ -251,7 +295,7 @@ def evaluate_gates(
         kill_criterion=kill,
         overall=overall,
         not_evaluated=not_evaluated,
-        watermarks=tuple(watermarks),
+        watermarks=all_watermarks,
         sample_size=stats.trade_count,
         required_sample=significance.min_trades,
         reporting_id=reporting.reporting_id,

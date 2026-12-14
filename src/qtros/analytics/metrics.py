@@ -277,6 +277,29 @@ def sharpe_ratio(returns: Sequence[Decimal], convention: SharpeConventionConfig)
     )
 
 
+def curve_sharpe(
+    curve: Sequence[EquitySnapshot],
+    calendar: SessionCalendar,
+    convention: SharpeConventionConfig,
+) -> tuple[SharpeResult, int]:
+    """Compute a run's Sharpe from its per-bar equity curve under convention C-5.
+
+    The single composition of :func:`daily_equity`, :func:`periodic_returns`, and
+    :func:`sharpe_ratio` used for a full run and for every validation segment alike, so
+    the two cannot drift apart.
+
+    Args:
+        curve: Snapshots in chronological order.
+        calendar: Supplies the trading-day boundary.
+        convention: Return basis, return type, annualisation, and risk-free rate.
+
+    Returns:
+        The Sharpe result and the number of daily equity points it was computed from.
+    """
+    points = daily_equity(curve, calendar, convention.return_basis)
+    return sharpe_ratio(periodic_returns(points, convention.return_type), convention), len(points)
+
+
 # --------------------------------------------------------------------------------------
 # Drawdown (C-1: mark-to-market basis)
 # --------------------------------------------------------------------------------------

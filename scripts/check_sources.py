@@ -125,10 +125,26 @@ REQUIRED: dict[str, tuple[str, ...]] = {
     # Validation plans — one feature frame, a fresh run per segment
     "qtros/engine/windowing.py": ("slice_feature_frame", "segment_bounds_utc", "midnight_utc"),
     "qtros/engine/segments.py": ("SegmentRun", "run_segments"),
-    "qtros/analytics/metrics.py": ("trade_statistics", "sharpe_ratio", "drawdown", "daily_equity"),
+    "qtros/analytics/metrics.py": (
+        "trade_statistics",
+        "sharpe_ratio",
+        "drawdown",
+        "daily_equity",
+        "curve_sharpe",
+    ),
     "qtros/analytics/concentration.py": ("concentration", "ConcentrationResult"),
     "qtros/analytics/attribution.py": ("attribute", "friction_attribution"),
-    "qtros/analytics/gates.py": ("evaluate_gates", "GateReport"),
+    "qtros/analytics/gates.py": ("evaluate_gates", "GateReport", "GateReport.fully_evaluated"),
+    "qtros/analytics/validation.py": (
+        "SegmentScore",
+        "ValidationScore",
+        "sharpe_decay_pct",
+        "pooled_profit_factor",
+        "score_validation",
+        "WATERMARK_OOS_OVERLAPS_DEVELOPMENT",
+        "WATERMARK_DEVELOPMENT_UNDECLARED",
+    ),
+    "qtros/analytics/__init__.py": ("PerformanceReport.validation", "analyze"),
     "qtros/persistence/writer.py": ("RunWriter", "RunWriter.write", "run_id_for"),
     "qtros/persistence/serialize.py": ("to_jsonable",),
     # Phase 1 finish — CLI, workflow, render, registry
