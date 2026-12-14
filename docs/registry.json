@@ -2,11 +2,42 @@
   {
     "decision": null,
     "experiment_id": "AUDJPY_ASIAN_SWEEP",
+    "fully_evaluated": true,
     "kill_criterion": "PASS",
     "lifetime_concentration_pct": "10.106013",
     "max_drawdown_pct": "28.094712",
     "mechanism_note": "",
     "net_pnl": "-18146.10",
+    "oos_sharpe_decay": "n/a (INSUFFICIENT_SAMPLE)",
+    "outlier_check": "ok",
+    "overall": "FAIL",
+    "profit_factor": "0.847392",
+    "publishable": false,
+    "report_hash": "79c22fbd144a272ba4e5f54cf474695ac711e0c21c19f413b8465011a42c489f",
+    "reporting_id": "constitution_v3_2",
+    "run_at_utc": "2026-12-14T02:15:44.049805+00:00",
+    "run_hash": "d489f9002b7881e1b0b1a846d2e518a48c52c866ba06b416be64642cc4799496",
+    "run_id": "20261214-AUDJPY_ASIAN_SWEEP-d489f900",
+    "sharpe": "-0.616957",
+    "strategy_id": "audjpy_asian_sweep",
+    "strategy_version": "1.0.0",
+    "trade_count": 212,
+    "trusted": true,
+    "watermarks": [
+      "out-of-sample period overlaps the strategy's development period"
+    ],
+    "wfo_profit_factor": "0.866048 (INSUFFICIENT_SAMPLE)"
+  },
+  {
+    "decision": null,
+    "experiment_id": "AUDJPY_ASIAN_SWEEP",
+    "fully_evaluated": false,
+    "kill_criterion": "PASS",
+    "lifetime_concentration_pct": "10.106013",
+    "max_drawdown_pct": "28.094712",
+    "mechanism_note": "",
+    "net_pnl": "-18146.10",
+    "oos_sharpe_decay": null,
     "outlier_check": "ok",
     "overall": "FAIL",
     "profit_factor": "0.847392",
@@ -21,16 +52,19 @@
     "strategy_version": "1.0.0",
     "trade_count": 212,
     "trusted": true,
-    "watermarks": []
+    "watermarks": [],
+    "wfo_profit_factor": null
   },
   {
     "decision": null,
     "experiment_id": "AUDJPY_ASIAN_SWEEP",
+    "fully_evaluated": false,
     "kill_criterion": "FAIL",
     "lifetime_concentration_pct": "77.629202",
     "max_drawdown_pct": "10.373225",
     "mechanism_note": "",
     "net_pnl": "-4794.46",
+    "oos_sharpe_decay": null,
     "outlier_check": "CONCENTRATED (needs mechanism_note)",
     "overall": "FAIL",
     "profit_factor": "0.713958",
@@ -47,16 +81,19 @@
     "trusted": true,
     "watermarks": [
       "risk halt active at end of run"
-    ]
+    ],
+    "wfo_profit_factor": null
   },
   {
     "decision": null,
     "experiment_id": "AUDJPY_ASIAN_SWEEP",
+    "fully_evaluated": false,
     "kill_criterion": "FAIL",
     "lifetime_concentration_pct": "77.629202",
     "max_drawdown_pct": "10.373225",
     "mechanism_note": "",
     "net_pnl": "-4794.46",
+    "oos_sharpe_decay": null,
     "outlier_check": "CONCENTRATED (needs mechanism_note)",
     "overall": "FAIL",
     "profit_factor": "0.713958",
@@ -73,16 +110,19 @@
     "trusted": true,
     "watermarks": [
       "risk halt active at end of run"
-    ]
+    ],
+    "wfo_profit_factor": null
   },
   {
     "decision": null,
     "experiment_id": "AUDJPY_VWAP_PULLBACK",
+    "fully_evaluated": false,
     "kill_criterion": "NOT_EVALUATED",
     "lifetime_concentration_pct": null,
     "max_drawdown_pct": "0.000000",
     "mechanism_note": "",
     "net_pnl": "0",
+    "oos_sharpe_decay": null,
     "outlier_check": "n/a",
     "overall": "INSUFFICIENT_SAMPLE",
     "profit_factor": null,
@@ -99,6 +139,7 @@
     "trusted": true,
     "watermarks": [
       "data coverage not clean (gaps or anomalies allowed by operator)"
-    ]
+    ],
+    "wfo_profit_factor": null
   }
 ]
