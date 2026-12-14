@@ -122,6 +122,9 @@ REQUIRED: dict[str, tuple[str, ...]] = {
         "run_from_config",
         "RunComponents",
     ),
+    # Validation plans — one feature frame, a fresh run per segment
+    "qtros/engine/windowing.py": ("slice_feature_frame", "segment_bounds_utc", "midnight_utc"),
+    "qtros/engine/segments.py": ("SegmentRun", "run_segments"),
     "qtros/analytics/metrics.py": ("trade_statistics", "sharpe_ratio", "drawdown", "daily_equity"),
     "qtros/analytics/concentration.py": ("concentration", "ConcentrationResult"),
     "qtros/analytics/attribution.py": ("attribute", "friction_attribution"),

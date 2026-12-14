@@ -24,6 +24,7 @@ from qtros.domain.errors import ConfigurationError
 from qtros.domain.identifiers import SequentialIdFactory
 from qtros.engine.backtester import Backtester, BacktestResult
 from qtros.engine.portfolio import Portfolio
+from qtros.engine.windowing import segment_bounds_utc, slice_feature_frame
 from qtros.execution.broker import SimulatedBroker
 from qtros.execution.friction import StandardFrictionModel
 from qtros.features.pipeline import FeaturePipeline
@@ -261,8 +262,20 @@ def run_from_config(
 
     Returns:
         The components and the result.
+
+    Raises:
+        ConfigurationError: If the configuration names a segment that holds fewer than
+            two feature rows.
+
+    Note:
+        When ``resolved.backtest.segment`` is set, features are computed over all of
+        ``bars`` and the run executes only the segment's rows, so a configuration naming
+        a segment can never silently run the whole range. See ``qtros.engine.segments``.
     """
     frame = compute_features(resolved, bars)
+    segment = resolved.backtest.segment
+    if segment is not None:
+        frame = slice_feature_frame(frame, *segment_bounds_utc(segment))
     components = build_run(resolved, frame, registry=registry, session_column=session_column)
     return components, components.run()
 
