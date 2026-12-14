@@ -389,7 +389,9 @@ class Backtester:
             )
             return
 
-        outcome = self._portfolio.apply_fill(result.fill, bar_index=index)
+        outcome = self._portfolio.apply_fill(
+            result.fill, bar_index=index, mechanism_tag=order.intent.mechanism_tag
+        )
         levels: ProtectiveLevels | None = self._pending_levels.pop(order.order_id, None)
         position = self._portfolio.position
 

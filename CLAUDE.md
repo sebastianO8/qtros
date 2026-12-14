@@ -4,6 +4,19 @@ The governing document is [`docs/plans/master_automation_plan.md`](docs/plans/ma
 Where this file and the plan disagree, the plan wins. These are the rules most likely to
 matter in any given session.
 
+## Who does what (PI decision, 2026-12-13)
+
+- The lead agent (the main session) plans each phase, hands scoped tasks to worker
+  agents, and reviews their work before reporting to the PI.
+- Every task handed to a worker agent repeats the rules in this file. A worker agent never
+  touches a protected file; proposals for those come from the lead and go to the PI.
+- Leading does not replace the PI. Rulings, protected-file sign-off, and pushes stay with
+  the PI.
+- The lead does not ask permission for small steps (PI, 2026-12-13). It commits
+  gate-green work locally without asking and reports afterwards. Pushing still waits for
+  the PI, because the repository is public.
+- Reports to the PI use plain language: define a term the first time it appears.
+
 ## The gate (directive A1)
 
 After any change to a `.py` file, run all seven checks. Every one must exit 0.
@@ -43,4 +56,5 @@ Both tiers include formatting, import order, and docstrings.
 
 - The repository is public. Never commit vendor market data; `data_lake/` and `results/`
   are gitignored.
-- Commit or push only when the PI asks.
+- Push only when the PI asks. Local commits of gate-green work need no request (see
+  "Who does what").

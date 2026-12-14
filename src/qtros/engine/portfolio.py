@@ -207,12 +207,16 @@ class Portfolio:
 
     # -- fills -------------------------------------------------------------------------
 
-    def apply_fill(self, fill: ExecutionFill, *, bar_index: int) -> FillOutcome:
+    def apply_fill(
+        self, fill: ExecutionFill, *, bar_index: int, mechanism_tag: str = ""
+    ) -> FillOutcome:
         """Book a broker fill against the position and the ledger.
 
         Args:
             fill: Unbooked fill from the broker.
             bar_index: Index of the execution bar, used to compute holding period.
+            mechanism_tag: Mechanism claimed by the intent behind this fill. Recorded on
+                the position only when the fill opens one; otherwise ignored.
 
         Returns:
             The booked fills, any completed trade, and the cash effect.
@@ -224,7 +228,7 @@ class Portfolio:
         self._validate_fill(fill)
 
         if self._position is None:
-            return self._open_position(fill, bar_index=bar_index)
+            return self._open_position(fill, bar_index=bar_index, mechanism_tag=mechanism_tag)
 
         if fill.direction is self._position.direction:
             return self._increase_position(fill)
@@ -232,7 +236,7 @@ class Portfolio:
         if fill.quantity <= self._position.quantity:
             return self._reduce_position(fill, bar_index=bar_index)
 
-        return self._reverse_position(fill, bar_index=bar_index)
+        return self._reverse_position(fill, bar_index=bar_index, mechanism_tag=mechanism_tag)
 
     def _validate_fill(self, fill: ExecutionFill) -> None:
         """Reject a fill the portfolio cannot legitimately book.
@@ -304,12 +308,15 @@ class Portfolio:
         self._current_fills.append(booked)
         return booked
 
-    def _open_position(self, fill: ExecutionFill, *, bar_index: int) -> FillOutcome:
+    def _open_position(
+        self, fill: ExecutionFill, *, bar_index: int, mechanism_tag: str = ""
+    ) -> FillOutcome:
         """Open a new position from an entry fill.
 
         Args:
             fill: Entry fill.
             bar_index: Execution bar index.
+            mechanism_tag: Mechanism claimed by the opening intent.
 
         Returns:
             The fill outcome.
@@ -326,6 +333,7 @@ class Portfolio:
             opened_at_utc=booked.ts_utc,
             costs_paid=booked.total_costs,
             entry_fill_count=1,
+            mechanism_tag=mechanism_tag,
         )
         return FillOutcome((booked,), None, ZERO, booked.cash_delta or ZERO)
 
@@ -402,7 +410,9 @@ class Portfolio:
         self._finalize_trade(trade)
         return FillOutcome((booked,), trade, realized, booked.cash_delta or ZERO)
 
-    def _reverse_position(self, fill: ExecutionFill, *, bar_index: int) -> FillOutcome:
+    def _reverse_position(
+        self, fill: ExecutionFill, *, bar_index: int, mechanism_tag: str = ""
+    ) -> FillOutcome:
         """Close the open position and open an opposing one from a single fill.
 
         A broker fill larger than the open position and opposing it spans two position
@@ -414,6 +424,8 @@ class Portfolio:
         Args:
             fill: Opposing fill larger than the open position.
             bar_index: Execution bar index.
+            mechanism_tag: Mechanism claimed by the reversing intent; recorded on the
+                newly opened position.
 
         Returns:
             The fill outcome, carrying both booked fills and the completed trade.
@@ -475,7 +487,9 @@ class Portfolio:
             is_entry=True,
             exit_reason=None,
         )
-        outcome: FillOutcome = self._open_position(opening_fill, bar_index=bar_index)
+        outcome: FillOutcome = self._open_position(
+            opening_fill, bar_index=bar_index, mechanism_tag=mechanism_tag
+        )
 
         return FillOutcome(
             booked_fills=(booked_close, *outcome.booked_fills),
