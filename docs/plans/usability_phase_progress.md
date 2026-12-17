@@ -12,7 +12,7 @@ runs, and start a new strategy.
 | 4 | `qtros compare`: runs side by side, with fairness warnings | in progress |
 | 5 | `qtros new-strategy`: working starter strategy | in progress |
 | 6 | Beginner error messages | after 2-5 are merged |
-| 7 | Investigations: exposure cap, partial exit and breakeven, older data | in progress |
+| 7 | Investigations: exposure cap, partial exit and breakeven, older data | done: [`docs/proposals/usability_phase_findings.md`](../proposals/usability_phase_findings.md) |
 | 8 | Follow the README from a fresh copy | last |
 
 ## On hold for the PI
@@ -22,6 +22,8 @@ runs, and start a new strategy.
   `tests/test_validation_scoring.py::TestGatesWithValidation::test_without_validation_is_unchanged`,
   asserts the same old behaviour, and the approval says to change no other test. Nothing
   has been changed.
+
+- **Trading costs look about ten times too low.** See the findings document, section 1.
 
 ## Not approved in this phase
 
