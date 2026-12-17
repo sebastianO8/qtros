@@ -270,7 +270,7 @@ def check_raw_files(
                     f"no files matching {source.glob_pattern} in {folder}"
                     + ("" if folder.is_dir() else " (the folder does not exist)"),
                     f"Download the data, unzip it, and put the {source.glob_pattern} files "
-                    f"in {folder} (see 'Run on real data' in the README). "
+                    f"in {folder} (see 'Get price data' in the README). "
                     "Skip this if you do not use this source.",
                 )
             )

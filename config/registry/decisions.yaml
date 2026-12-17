@@ -1,4 +1,13 @@
 # Hand-authored registry fields (ARCH-002 §6.2). Keyed by run_id; joined at export time.
 # decision: ACCEPT | REJECT | HOLD. mechanism_note is required by C-3 before a
 # lifetime-concentrated strategy may pass.
+#
+# To record a decision, replace the last line with entries like this one:
+#
+#   decisions:
+#     - run_id: 20261214-AUDJPY_ASIAN_SWEEP-d489f900
+#       decision: REJECT
+#       mechanism_note: "optional: why the result looks the way it does"
+#
+# Then run `qtros registry` to update the table in docs/registry.md.
 decisions: []

@@ -9,15 +9,16 @@ It currently trades one currency pair (Australian dollar / Japanese yen, AUD/JPY
 five-minute bars, with two strategies: a reference strategy, and a port of the
 Asian-session strategy I first tested as a single script.
 
-**Status in one paragraph.** The full pipeline works end to end: raw vendor files are
-loaded, checked for quality, turned into indicators, run through a simulated broker
-and a risk engine, reconciled exactly, scored against written pass/fail rules,
-and saved as a reproducible report. It has been run twice on three years of real
-AUD/JPY data. The reference strategy made **no trades**, because the free data has no
-trading volume and that strategy needs it. The Asian-session strategy made **22 trades,
-lost 4.8%, and was stopped by the 10% drawdown limit after three months**. It failed
-the pass/fail rules. Neither run is evidence that a strategy works or doesn't. Details
-are under [Current status](#current-status).
+**Status in one paragraph.** The full pipeline works: price files are loaded, checked for
+quality, run through a simulated broker with risk limits, scored against written pass/fail
+rules, and saved as a report that starts with a plain-language summary. **No strategy here has
+been shown to make money.** The main one, an Asian-session idea, lost 18.1% over 2023–2025 in
+212 trades, and [its trading costs are probably set too low](docs/proposals/usability_phase_findings.md),
+so the real result is likely worse.
+
+**New here?** Start with [Use it](#use-it). Words you don't know are in the
+[glossary](docs/glossary.md), and the [getting-started guide](docs/getting_started.md)
+explains how to read a result and write your own strategy.
 
 ---
 
@@ -135,9 +136,12 @@ still allowed, so an open position can always be closed.
 
 ---
 
-## Install and run
+## Use it
 
-Requires Python 3.11 or newer; developed and tested on 3.12.
+You need Python 3.11 or newer (3.12 is what it is tested on) and git. Type the commands in a
+terminal, one at a time.
+
+### 1. Install
 
 ```bash
 git clone https://github.com/sebastianO8/qtros.git
@@ -147,40 +151,81 @@ source .venv/bin/activate
 pip install -e ".[dev]"
 ```
 
-With [uv](https://docs.astral.sh/uv/), `uv sync --extra dev` installs the exact versions
-pinned in `uv.lock`, which are the versions the test suite last passed on.
+Each time you open a new terminal, go back to the `qtros` folder and run
+`source .venv/bin/activate` again.
 
-**Check that everything works (no market data needed):**
+### 2. Get price data
 
-```bash
-pytest
-qtros validate phase1_mvp
-```
+Price data is not included, because it belongs to the vendor.
 
-`validate` loads a run's configuration and prints its three fingerprints.
-
-**Run on real data.** Market data is not included in this repository. It is large,
-and it belongs to the vendor.
-
-1. Download the free AUD/JPY **1-minute** "Generic ASCII" files for 2023, 2024, and
-   2025 from [histdata.com](https://www.histdata.com/download-free-forex-data/).
+1. Go to [HistData's AUD/JPY one-minute page](https://www.histdata.com/download-free-forex-historical-data/?/ascii/1-minute-bar-quotes/audjpy)
+   and download the full-year files for 2023, 2024 and 2025 ("Generic ASCII" format).
 2. Unzip them and put the three `DAT_ASCII_AUDJPY_M1_*.csv` files in
-   `data_lake/raw/histdata_audjpy_m1/`.
-3. Load them into the local database, then run:
+   `data_lake/raw/histdata_audjpy_m1/`. Create that folder if it isn't there.
+3. Load them:
 
 ```bash
 qtros ingest histdata_audjpy_m1
-qtros run histdata_audjpy_sweep_2023_2025
-qtros run histdata_audjpy_2023_2025
-qtros registry
 ```
 
-The first `run` is the Asian-session strategy and the second is the reference
-strategy.
+### 3. Check your setup
 
-Each run writes `results/<run_id>/` with a manifest, the full trade and fill ledgers,
-the scoring, and `report.html`. `qtros registry` rebuilds `docs/registry.md`, a table
-of every run.
+```bash
+qtros check
+```
+
+It lists anything missing, how to fix it, and the next command to run. It changes nothing, so
+you can run it any time something seems wrong.
+
+### 4. Run a test
+
+```bash
+qtros run histdata_audjpy_sweep_validation_2023_2025
+```
+
+This tests the Asian-session strategy over three years, then again on separate periods to see
+whether the result holds up. It prints a summary: what was tested, whether it made or lost
+money, whether you can trust the result, and why it passed or failed.
+
+The full report is `report.html` inside the folder named on the `written` line. Open it in a
+browser.
+
+### 5. Compare runs
+
+Run a second test, then list your saved runs:
+
+```bash
+qtros run histdata_audjpy_sweep_2023_2025
+qtros compare
+```
+
+`qtros compare` on its own lists every saved run and shows an example command. Give it the last
+8 characters of two or more run names to see them side by side, with a warning for anything that
+makes the comparison unfair.
+
+### 6. Start your own strategy
+
+```bash
+qtros new-strategy my_first_idea
+```
+
+This creates a small working example with its settings and tests, and prints the next commands.
+It is there to be edited, not because it is expected to make money. See the
+[guide](docs/getting_started.md#write-your-own-strategy).
+
+### All commands
+
+| Command | What it does |
+|---|---|
+| `qtros check` | Says whether everything is ready, and how to fix what isn't |
+| `qtros ingest SOURCE` | Loads downloaded price files |
+| `qtros run BACKTEST` | Runs a test and saves the result |
+| `qtros compare [RUNS]` | Shows saved runs side by side |
+| `qtros new-strategy NAME` | Creates a starter strategy |
+| `qtros validate BACKTEST` | Checks one backtest's settings without running it |
+| `qtros registry` | Rebuilds [`docs/registry.md`](docs/registry.md), the table of all runs in `results/` |
+
+Add `--help` to any of them for its options.
 
 ---
 
@@ -264,47 +309,58 @@ the config files that hold them. The 5% gap tolerance was set after the first ru
 measured 4.4% missing. The exposure cap was raised from 3× to 10× before this run, but
 after the reference strategy's results.
 
+### Third real-data run: the full three years, with fair testing (14 December 2026)
+
+Run `20261214-AUDJPY_ASIAN_SWEEP-d489f900`, with the same strategy and data. The drawdown halt was
+turned off so that the run covered the whole period. The 10% drawdown *rule* still applied to
+the score.
+
+| | Result |
+|---|---|
+| Full period, 2023–2025 | 212 trades, −¥18,146 on ¥100,000 (−18.1%) |
+| Biggest fall | 28.1%, over the 10% limit |
+| Earlier part, 2023–2024 | 140 trades, −¥11,873 |
+| Later part, 2025 | 72 trades, −¥6,993 |
+| Half-year windows | 4 of 6 lost money |
+| Signals refused | 427 of 639, by the 10× exposure cap |
+| Verdict | **FAIL**, and not publishable: every period tested overlaps the dates the strategy was designed on |
+
+**The strategy lost money in both parts.** This is a fuller answer than the 22-trade run above,
+but still not a final one: 212 trades is below the 400 required, two-thirds of its signals never
+traded, and the original's partial exit is missing.
+
 ### What works
 
-- Loading vendor files with declared time zones, quality checks, and fingerprints;
-  aggregation from one-minute to five-minute bars.
-- Indicator pipeline with the look-ahead audit, including Wilder ATR and ADX and an
-  Asian-session range indicator that follows New York daylight time.
-- Simulated broker with costs, stops, targets, and gap handling.
-- Risk engine with sizing, exposure caps, and the drawdown halt.
-- A deterministic run loop with exact reconciliation.
-- Scoring: Sharpe ratio, drawdown, profit concentration in the top trades,
-  attribution, and pass/fail gates.
-- An HTML report, reproducible result folders, a registry of runs, and a command-line
-  tool.
-- 352 automated tests. Type checking (`mypy --strict`), linting (`ruff`), and layer
-  contracts (`import-linter`) all pass. Dependency versions are pinned in `uv.lock`.
+- Loading vendor files with declared time zones, quality checks, and fingerprints.
+- Indicators with the look-ahead audit, including one that follows New York daylight time.
+- A simulated broker with costs, stops, targets, and gap handling.
+- Risk limits: position sizing, exposure caps, and the drawdown halt.
+- A repeatable run loop with exact bookkeeping.
+- Scoring against pass/fail rules, plus out-of-sample and walk-forward testing.
+- Reports that start with a plain-language summary, and commands to check the setup, compare runs
+  and start a new strategy.
+- Automated tests, type checking (`mypy --strict`), linting (`ruff`), and layer contracts
+  (`import-linter`), run on every push by GitHub Actions.
 
 ### What is unfinished
 
-- **No strategy has a meaningful real-data result yet.** See the two runs above.
-- **The Asian-session port is partial.** The original's partial exit and breakeven stop
-  need the engine to support a second target and a stop that moves after entry.
-- **Trades don't record their mechanism tag.** Every trade shows as "(untagged)" in the
-  attribution table. The entry carries the tag, but the portfolio never copies it onto
-  the position. The fix touches the protected accounting code, so it waits for a
-  design decision.
-- **A drawdown halt ends a run for good.** With the current setting, one bad quarter
-  ends a three-year test. Whether research runs should instead halt per session is an
-  open decision.
-- **The reference strategy needs volume data.** A Dukascopy source configuration exists
-  (`config/sources/dukascopy_m5.yaml`) but has not been tested against a real
-  Dukascopy file.
-- **The closed-market check flags but doesn't block.** It needs a declared limit
-  before it can stop a run.
-- **No out-of-sample or walk-forward testing.** Those two gates are reported as
-  `NOT_EVALUATED`.
+- **No strategy has passed.** One lost money; the other made no trades.
+- **Trading costs are probably about ten times too low**, so results are too optimistic. This and
+  the next two points are explained in
+  [the findings](docs/proposals/usability_phase_findings.md).
+- **The Asian-session port is partial.** The original's partial exit and breakeven stop are
+  designed but not built.
+- **There is no unseen data.** Every price file loaded covers the dates the strategy was designed on.
+- **"Publishable" does not yet require the fair tests.** A run that skipped them could still be
+  called publishable. The summary says when they were skipped.
+- **A drawdown halt ends a run for good.** The `research_no_halt` risk profile avoids this for
+  research runs. Prop-firm daily rules can be written in a config but are not enforced.
+- **The reference strategy needs volume data**, which the free files don't have.
+- **The closed-market check flags but doesn't block.**
 - **Single instrument, single position, no margin model.**
 - **Only tested on Python 3.12**, although the package declares 3.11 support.
-- **Some design documents are missing.** Code comments refer to design rulings
-  (ARCH-001, ARCH-003 to ARCH-007) and a project "constitution" that are not in the
-  repository. ARCH-002, the assumptions register, and the automation plan are in
-  `docs/`.
+- **Some design documents are missing.** Code comments refer to design rulings (ARCH-001,
+  ARCH-003 to ARCH-007) and a project "constitution" that are not in the repository.
 
 ---
 
@@ -377,7 +433,7 @@ src/qtros/
   workflow.py      joins the layers end to end
   cli.py           the `qtros` command
 tests/             automated tests
-docs/              design document, assumptions register, automation plan, first run
+docs/              getting-started guide, glossary, findings, design documents, past runs
 ```
 
 ## License
