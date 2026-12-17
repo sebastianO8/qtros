@@ -1,0 +1,46 @@
+# audjpy_asian_sweep 1.0.0 on HistData AUD/JPY 2013-2017: its first test on years it was not
+# designed on. Strategy, costs and risk limits are the same as in the 2023-2025 validation run.
+# The dates and windows below were fixed and committed before the run (2026-12-17). Run once;
+# do not adjust the strategy to this result.
+schema_version: 1
+run_label: histdata-audjpy-asian-sweep-fresh-2013-2017
+instrument_id: AUDJPY
+source_id: histdata_audjpy_m1
+date_range:
+  start: 2013-01-01
+  end: 2018-01-01
+feature_set_id: asian_sweep_v1
+strategy_ref:
+  strategy_id: audjpy_asian_sweep
+  strategy_version: "1.0.0"
+risk_ref: research_no_halt
+friction_ref: retail_fx_typical
+execution:
+  timing: NEXT_BAR_OPEN
+  path_assumption: ADVERSE_FIRST
+  zero_volume_policy: REJECT_FILL
+  sub_min_lot_policy: REJECT_ORDER
+reporting_ref: constitution_v3_2
+rng_seed: 0
+validation:
+  in_sample:
+    start: 2013-01-01
+    end: 2016-01-01
+  out_of_sample:
+    start: 2016-01-01
+    end: 2018-01-01
+  min_segment_trades: 100
+  walk_forward:
+    windows:
+      - {start: 2013-01-01, end: 2014-01-01}
+      - {start: 2014-01-01, end: 2015-01-01}
+      - {start: 2015-01-01, end: 2016-01-01}
+      - {start: 2016-01-01, end: 2017-01-01}
+      - {start: 2017-01-01, end: 2018-01-01}
+initial_cash: "100000"
+paths:
+  results_root: ./results
+  warehouse: ./data_lake/warehouse/qtros.duckdb
+runtime:
+  log_level: INFO
+  log_format: json
