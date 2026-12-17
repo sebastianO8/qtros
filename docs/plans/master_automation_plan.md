@@ -266,7 +266,8 @@ The hard gate under A1 is the full toolchain since 2026-10-03: `check_sources.py
 | 9 | ✅ Usability phase (2026-12-16): setup check, plain summaries, run comparison, strategy starter, error guidance, guide and glossary | A1 (full) | PI |
 | 10 | ✅ Trading costs corrected; "publishable" requires the fair tests; partial exit and breakeven (2026-12-17) | A1 (full) | PI |
 | 11 | ✅ Older data (2026-12-17): 2010-2017 loaded except 2012; 2018-2022 sealed (`docs/data_periods.md`) | A1 (full) | PI |
-| 12 | Next, needing a PI decision: the first test on years no strategy was designed on | A1 (full) | PI |
+| 12 | ✅ First fair test (2026-12-17): `audjpy_asian_sweep` 1.0.0 on 2013-2017, FAIL, -50.0% over 437 trades | A1 (full) | PI |
+| 13 | Next, needing a PI decision: record the Asian-session sweep as REJECT; choose a new idea | A1 (full) | PI |
 
 Each step begins by re-running the gate on the untouched tree, so a red inherited from outside the session is reported rather than blamed on the step.
 

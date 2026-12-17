@@ -12,8 +12,8 @@ Asian-session strategy I first tested as a single script.
 **Status in one paragraph.** The full pipeline works: price files are loaded, checked for
 quality, run through a simulated broker with risk limits, scored against written pass/fail
 rules, and saved as a report that starts with a plain-language summary. **No strategy here has
-been shown to make money.** The main one, an Asian-session idea, lost 29.9% over 2023–2025 in
-212 trades. It lost money even before trading costs.
+been shown to make money.** The main one, an Asian-session idea, lost 29.9% over 2023–2025 and
+50.0% over 2013–2017, years it was not designed on. It lost money even before trading costs.
 
 **New here?** Start with [Use it](#use-it). Words you don't know are in the
 [glossary](docs/glossary.md), and the [getting-started guide](docs/getting_started.md)
@@ -335,6 +335,10 @@ Neither run is publishable: every period tested overlaps the dates the strategy 
 With the corrected costs, ¥18,000 of the loss was trading costs; the other ¥11,862 was the trades
 themselves.
 
+**The strategy lost money in both parts.** This is a fuller answer than the 22-trade run above,
+but still not a final one: 212 trades is below the 400 required, two-thirds of its signals never
+traded, and this version leaves out the original's partial exit.
+
 ### Fourth real-data run: with the original script's exits (17 December 2026)
 
 Run `20261217-AUDJPY_ASIAN_SWEEP-9aec1403`, strategy version 1.1.0. It adds the two exits the port
@@ -353,9 +357,25 @@ the rest to the entry price. Same data, costs and risk limits as the corrected r
 most losing trades still lost the full amount. When one price bar can't show which came first,
 QTROS assumes the worse order. That decided 8 of the 217 trades.
 
-**The strategy lost money in both parts.** This is a fuller answer than the 22-trade run above,
-but still not a final one: 212 trades is below the 400 required, two-thirds of its signals never
-traded, and this version leaves out the original's partial exit.
+### Fifth real-data run: the first fair test (17 December 2026)
+
+Run `20261217-AUDJPY_ASIAN_SWEEP-dcb94a94`: the original strategy, version 1.0.0, on 2013–2017. It was
+not designed on those years. The dates and windows were committed before the run, and nothing was
+adjusted.
+
+| | Result |
+|---|---|
+| Result on ¥100,000 | 437 trades, −¥49,989 (−50.0%) |
+| Biggest fall (limit 10%) | 51.2% |
+| Trades won | 143 of 437 (33%) |
+| Years that lost money | 5 of 5 |
+| Trading costs | ¥36,512 of the loss; the trades themselves lost the other ¥13,477 |
+| Signals refused by the 10× exposure cap | 622 of 1,060 |
+| Verdict | **FAIL**: enough trades to judge, and 6 of 8 tests failed |
+
+**This settles the idea as written.** It has now lost money on the years it was designed on and on
+years it had never seen. One limit remains: the exposure cap refused 59% of the signals, so the
+result describes only the trades the account could afford.
 
 ### What works
 
@@ -376,8 +396,8 @@ traded, and this version leaves out the original's partial exit.
 - **Trading costs are a typical figure, not a real broker's.** AUD/JPY uses 1.5 pips with no
   commission. Put your own broker's numbers in `config/instruments/AUDJPY.yaml` and
   `config/friction/retail_fx_typical.yaml`.
-- **No strategy has been tested on unseen data yet.** Prices for 2010–2017 (except 2012) are now
-  loaded, and 2018–2022 is kept unopened for a final test. See
+- **Only one strategy has had a fair test, and it failed.** 2018–2022 is kept unopened for a final
+  test of a finished strategy. See
   [which data may be used for what](docs/data_periods.md).
 - **A drawdown halt ends a run for good.** The `research_no_halt` risk profile avoids this for
   research runs. Prop-firm daily rules can be written in a config but are not enforced.

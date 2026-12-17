@@ -22,6 +22,9 @@ committed. The 2010-2022 files were downloaded on 2026-12-17 with the owner's ap
 A result on 2010-2017 is a fair test only for a strategy that was not designed on those years.
 Put the years you look at in the strategy's `development_period`.
 
+Tests run on these years so far: `audjpy_asian_sweep` 1.0.0 on 2013-2017, once, on 2026-12-17. It
+failed (-50.0%, 437 trades). A new version shaped by that result was designed on those years.
+
 ## What was checked
 
 Checked on 2010-2017 only, year by year:
