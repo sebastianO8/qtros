@@ -310,6 +310,34 @@ def registry(
     typer.echo(f"json          {exported.json_path}")
 
 
+@app.command()
+def compare(
+    runs: Annotated[
+        list[str] | None,
+        typer.Argument(help="Two or more runs: a run id, the last 8 characters of one, or a path."),
+    ] = None,
+    results_root: Annotated[Path, typer.Option("--results-root", help="Results tree.")] = Path(
+        "./results"
+    ),
+) -> None:
+    """Show saved runs side by side and warn when they are not a fair comparison."""
+    from qtros.persistence.compare import (
+        compare_runs,
+        list_runs,
+        load_runs,
+        render_comparison,
+        render_listing,
+    )
+
+    try:
+        if not runs:
+            typer.echo(render_listing(list_runs(results_root), results_root))
+            return
+        typer.echo(render_comparison(compare_runs(load_runs(runs, results_root))))
+    except QtrosError as exc:
+        _fail(exc)
+
+
 def main() -> None:
     """Console-script entry point."""
     app()
