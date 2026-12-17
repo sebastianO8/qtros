@@ -18,12 +18,24 @@
   .tile { border: 1px solid var(--line); border-radius: 6px; padding: 10px 12px; background: #fff; } .tile .k { color: var(--muted); font-size: 12px; } .tile .v { font-size: 18px; font-variant-numeric: tabular-nums; }
   svg { background: #fff; border: 1px solid var(--line); border-radius: 6px; }
   .legend span { display: inline-block; margin-right: 14px; } .legend i { display: inline-block; width: 18px; height: 3px; vertical-align: middle; margin-right: 6px; }
+  .plain { border: 1px solid var(--line); border-radius: 6px; background: #fff; padding: 4px 16px 12px; margin: 12px 0 8px; }
+  .plain h3 { font-size: 14px; margin: 14px 0 4px; } .plain h3 span { color: var(--muted); font-weight: 400; } .plain ul { margin: 0; padding-left: 20px; }
   footer { color: var(--muted); font-size: 12px; margin-top: 32px; }
 </style>
 </head>
 <body>
 <h1>{{ title }}</h1>
 <div class="sub">{{ strategy_id }} {{ strategy_version }} · scored under <code>{{ reporting_id }}</code> · run <code>{{ run_id }}</code></div>
+
+{% if summary %}
+<section class="plain">
+<h2>In plain words</h2>
+<div class="banner {{ summary.tone }}">{{ summary.headline }}</div>
+{% for section in summary.sections %}<h3>{{ section.title }}{% if section.answer %} <span>{{ section.answer }}</span>{% endif %}</h3>
+<ul>{% for line in section.lines %}<li>{{ line }}</li>{% endfor %}</ul>
+{% endfor %}
+</section>
+{% endif %}
 
 {% if not trusted %}<div class="banner fail">UNTRUSTED — this run did not reconcile or was produced from a dirty working tree. Figures below are not evidence.</div>{% endif %}
 {% for mark in watermarks %}<div class="banner warn">WATERMARK — {{ mark }}</div>{% endfor %}

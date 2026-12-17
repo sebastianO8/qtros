@@ -171,15 +171,22 @@ def run(
             write=not no_write,
             render=not no_render,
             allow_gaps=allow_gaps,
+            run_command=f"qtros run {target}",
         )
     except QtrosError as exc:
         _fail(exc)
         return
 
+    if outcome.summary is not None:
+        from qtros.analytics.plain import render_plain_text
+
+        typer.echo(render_plain_text(outcome.summary))
     report = outcome.report
     typer.echo(f"run_id        {outcome.run_id}")
     sharpe = report.sharpe.sharpe if report.sharpe.sharpe is not None else "n/a"
-    trusted = outcome.written.manifest.trusted if outcome.written else report.trusted
+    # Without a manifest, apply the manifest's rule: a dirty tree is untrusted.
+    dirty = outcome.summary is not None and outcome.summary.code_dirty is True
+    trusted = outcome.written.manifest.trusted if outcome.written else report.trusted and not dirty
     typer.echo(
         f"bars          {outcome.result.bars_processed}   fills {len(outcome.result.fills)}"
         f"   trades {report.trades.trade_count}"

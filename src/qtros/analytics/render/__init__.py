@@ -19,6 +19,7 @@ if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
 
     from qtros.analytics import PerformanceReport
+    from qtros.analytics.plain import PlainSummary
     from qtros.domain.execution import EquitySnapshot
     from qtros.engine.backtester import BacktestResult
 
@@ -108,6 +109,7 @@ def render_report(
     hashes: Mapping[str, str],
     title: str | None = None,
     coverage: Mapping[str, object] | None = None,
+    summary: PlainSummary | None = None,
 ) -> str:
     """Render the HTML report.
 
@@ -119,6 +121,9 @@ def render_report(
         title: Page title. Defaults to the strategy and run id.
         coverage: Data-coverage facts for the run's bar range, as written to
             ``coverage.json``. Omitted from the page when ``None``.
+        summary: The plain-language summary, shown first on the page. Its git state
+            also decides the UNTRUSTED banner, so a run from a dirty tree is bannered
+            even though it reconciled.
 
     Returns:
         A complete HTML document.
@@ -136,7 +141,8 @@ def render_report(
         strategy_version=report.strategy_version,
         reporting_id=report.reporting_id,
         run_id=run_id,
-        trusted=report.trusted,
+        trusted=report.trusted and (summary is None or summary.code_dirty is not True),
+        summary=summary,
         watermarks=report.gates.watermarks,
         gates=report.gates,
         trades=report.trades,

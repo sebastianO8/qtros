@@ -26,6 +26,12 @@ from typing import TYPE_CHECKING, Final
 import structlog
 
 from qtros.analytics import PerformanceReport, analyze, score_validation
+from qtros.analytics.plain import (
+    SUMMARY_FILENAME,
+    PlainSummary,
+    plain_summary,
+    render_plain_text,
+)
 from qtros.analytics.render import render_report
 from qtros.configuration.registry import StrategyRegistry, strategy_registry
 from qtros.data.coverage import analyze_coverage
@@ -39,7 +45,7 @@ from qtros.engine.backtester import ReconciliationFailedError
 from qtros.engine.builder import RunComponents, build_run, compute_features, run_from_config
 from qtros.engine.segments import run_segments
 from qtros.persistence.serialize import to_jsonable
-from qtros.persistence.writer import RunWriter, WrittenRun, run_id_for
+from qtros.persistence.writer import RunWriter, WrittenRun, git_state, run_id_for
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -112,6 +118,8 @@ class RunOutcome:
         segment_runs: Each segment's run, in plan order; empty without a plan.
         segments_written: Where each segment's artifacts landed, in plan order; empty
             without a plan or when writing was disabled.
+        summary: The plain-language summary printed first by the CLI, shown first in
+            ``report.html``, and written to ``summary.txt``.
     """
 
     run_id: RunId
@@ -124,6 +132,7 @@ class RunOutcome:
     validation: ValidationScore | None = None
     segment_runs: tuple[SegmentRun, ...] = ()
     segments_written: tuple[WrittenRun, ...] = field(default=())
+    summary: PlainSummary | None = None
 
 
 _FRACTION_DISPLAY: Final[Decimal] = Decimal("0.000001")
@@ -354,6 +363,7 @@ def execute(
     allow_gaps: bool = False,
     run_at_utc: datetime | None = None,
     registry: StrategyRegistry = strategy_registry,
+    run_command: str | None = None,
 ) -> RunOutcome:
     """Run a backtest end to end from the warehouse.
 
@@ -367,6 +377,8 @@ def execute(
         allow_gaps: Proceed on coverage that fails the source's policy, under a watermark.
         run_at_utc: Override the run timestamp for reproducible identifiers.
         registry: Strategy registry.
+        run_command: The exact command that reruns this backtest, quoted in the
+            summary's next steps.
 
     Returns:
         The outcome.
@@ -410,12 +422,30 @@ def execute(
         validation=validation,
     )
     run_id = run_id_for(resolved.strategy.experiment_id, components.hashes, run_at)
+    # Looked up once, before anything is rendered, and handed to the writer: the summary
+    # and report.html then describe exactly the git state the manifest records.
+    git = git_state(repo_root) if repo_root is not None else (None, None)
+
+    def _summarize(
+        run_report: PerformanceReport,
+        run_result: BacktestResult,
+        run_resolved: ResolvedBacktestConfig,
+    ) -> PlainSummary:
+        return plain_summary(
+            run_report,
+            run_result,
+            run_resolved,
+            code_dirty=git[1],
+            coverage_accepted=loaded.accepted,
+            run_command=run_command,
+        )
 
     def _render(
         run_report: PerformanceReport,
         run_result: BacktestResult,
         run_components: RunComponents,
         rendered_id: RunId,
+        summary: PlainSummary,
     ) -> str:
         return render_report(
             run_report,
@@ -427,9 +457,11 @@ def execute(
                 "config_hash": run_components.hashes.config_hash,
             },
             coverage=coverage,
+            summary=summary,
         )
 
-    html: str | None = _render(report, result, components, run_id) if render else None
+    summary = _summarize(report, result, resolved)
+    html: str | None = _render(report, result, components, run_id, summary) if render else None
 
     # Everything is computed before anything is written: a failure in scoring or
     # rendering a segment leaves no half-written run directory behind.
@@ -447,11 +479,18 @@ def execute(
         )
         for r in segment_runs
     )
+    segment_summaries: tuple[PlainSummary, ...] = tuple(
+        _summarize(rep, r.result, r.resolved)
+        for rep, r in zip(segment_reports, segment_runs, strict=True)
+    )
     segment_html: tuple[str | None, ...] = tuple(
-        _render(rep, r.result, r.components, rid) if render else None
-        for rep, r, rid in zip(segment_reports, segment_runs, segment_ids, strict=True)
+        _render(rep, r.result, r.components, rid, s) if render else None
+        for rep, r, rid, s in zip(
+            segment_reports, segment_runs, segment_ids, segment_summaries, strict=True
+        )
     )
     extra_files: dict[str, str] = {
+        SUMMARY_FILENAME: render_plain_text(summary),
         "coverage.json": json.dumps(coverage, indent=2, sort_keys=True) + "\n",
         **({"report.html": html} if html is not None else {}),
     }
@@ -472,11 +511,12 @@ def execute(
             run_at_utc=run_at,
             lookup_git=repo_root is not None,
             extra_text_files=extra_files,
+            git=git,
         )
         if segment_runs:
             child_writer = RunWriter(written.directory / SEGMENTS_DIRECTORY, repo_root=repo_root)
-            for seg_run, seg_report, seg_html in zip(
-                segment_runs, segment_reports, segment_html, strict=True
+            for seg_run, seg_report, seg_html, seg_summary in zip(
+                segment_runs, segment_reports, segment_html, segment_summaries, strict=True
             ):
                 segments_written.append(
                     child_writer.write(
@@ -486,7 +526,9 @@ def execute(
                         dataset_fingerprint=loaded.fingerprint,
                         run_at_utc=run_at,
                         lookup_git=repo_root is not None,
+                        git=git,
                         extra_text_files={
+                            SUMMARY_FILENAME: render_plain_text(seg_summary),
                             "coverage.json": extra_files["coverage.json"],
                             **({"report.html": seg_html} if seg_html is not None else {}),
                         },
@@ -513,6 +555,7 @@ def execute(
         validation=validation,
         segment_runs=segment_runs,
         segments_written=tuple(segments_written),
+        summary=summary,
     )
 
 

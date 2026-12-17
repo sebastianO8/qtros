@@ -222,6 +222,7 @@ class RunWriter:
         run_at_utc: datetime | None = None,
         lookup_git: bool = True,
         extra_text_files: Mapping[str, str] | None = None,
+        git: tuple[str | None, bool | None] | None = None,
     ) -> WrittenRun:
         """Write every artifact for one run.
 
@@ -233,6 +234,9 @@ class RunWriter:
             run_at_utc: Override the run timestamp for reproducible identifiers.
             lookup_git: Whether to stamp the git revision.
             extra_text_files: Additional text artifacts by file name, e.g. ``report.html``.
+            git: ``(sha, dirty)`` already looked up by the caller, as :func:`git_state`
+                returns it, so artifacts rendered before writing describe the same state
+                the manifest records. ``None`` looks it up here when ``lookup_git`` is set.
 
         Returns:
             Where the run landed.
@@ -251,7 +255,10 @@ class RunWriter:
                 directory=str(directory),
             )
 
-        sha, dirty = git_state(self._repo_root) if lookup_git else (None, None)
+        if git is not None:
+            sha, dirty = git
+        else:
+            sha, dirty = git_state(self._repo_root) if lookup_git else (None, None)
         watermarks: list[str] = list(report.gates.watermarks)
         if dirty:
             watermarks.append(WATERMARK_DIRTY_TREE)
