@@ -605,6 +605,52 @@ entry must be rewritten; any change to segment boundary semantics.
 
 ---
 
+## ASS-012 — A scale-out is resolved inside step 2, taking the worse order within a bar
+
+| Field | Value |
+|---|---|
+| **Status** | Implemented 2026-12-17 on the PI's instruction to the lead to use its own judgement |
+| **Severity if wrong** | **High** — a partial exit with a free breakeven stop is an easy way to manufacture profit |
+| **Implementation** | `domain/orders.py` → `ScaleOut`; `engine/backtester.py` → `_resolve_protective_exit`, `_scale_out`, `_trigger_after_scale_out` |
+| **Verified by** | `tests/test_scale_out.py`, including a comparison with an independent walk along simple price paths |
+
+### Statement
+
+An entry may carry a first target that closes a share of the position and, by default, moves
+the stop on the rest to the average entry price. On each bar:
+
+1. The original stop and the first target are tested together. If both were touched, the
+   path assumption decides: under `ADVERSE_FIRST` the stop closes everything.
+2. If only the first target was touched, that share is closed there, rounded down to the lot
+   step. If the share or what it leaves is too small to trade, nothing is closed but the stop
+   still moves. A stop only ever tightens.
+3. The same bar is then tested for the rest. If it touched the entry price, the rest is assumed
+   to have been stopped there, whether or not it also reached the final target.
+4. If it reached the final target without touching the entry price, the rest closes at the
+   target: no order of events avoids it.
+5. If the bar opened beyond the final target, both parts fill at the open.
+6. A breakeven stop that is already through the market when placed fills at the market, not at
+   the better entry price.
+
+The exits are one trade in every statistic. "Breakeven" is the entry price, so such an exit is
+still a small loss after costs, and it is recorded as `STOP_LOSS`.
+
+### Rationale
+
+Bar data cannot show the order of events after the first target. Taking the worse order matches
+the existing rule for a bar that touches both the stop and the target.
+
+### Failure mode if wrong
+
+Letting the rest survive an ambiguous bar would turn some breakeven exits into winners and
+inflate the profit factor of every strategy that uses a scale-out.
+
+### Review trigger
+
+Finer price data that can resolve the order; more than one scale-out per entry; a trailing stop.
+
+---
+
 ## Change log
 
 | Date | Change |
@@ -613,3 +659,4 @@ entry must be rewritten; any change to segment boundary semantics.
 | 2026-10-03 | ASS-008 (G-1 exposure caps) and ASS-009 (G-2 adverse-first drawdown halt) recorded as ratified. |
 | 2026-10-03 | ASS-010 (concentration denominator) recorded; sizing basis closed-equity ratified by PI (see `risk/sizing.py`). |
 | 2026-12-13 | ASS-011 (validation segments cut from the full-range feature frame, fresh state, fixed-parameter walk-forward) recorded; awaiting PI confirmation. |
+| 2026-12-17 | ASS-003 configured values corrected (spreads were in pips, not ticks). ASS-012 (scale-outs) recorded. |

@@ -61,6 +61,34 @@ can quietly ignore is not a control.
 
 
 @dataclass(frozen=True, slots=True)
+class ScaleOut:
+    """A resting instruction to take part of a position off at a first target.
+
+    Attributes:
+        trigger_price: Price at which the partial exit fires.
+        exit_fraction: Share of the open quantity to close there, strictly between 0 and 1.
+            The engine rounds the resulting quantity down to the lot grid.
+        stop_to_breakeven: Whether the stop on the remainder moves to the average entry
+            price once the first target is reached.
+    """
+
+    trigger_price: Decimal
+    exit_fraction: Decimal
+    stop_to_breakeven: bool = True
+
+    def __post_init__(self) -> None:
+        """Reject a level or fraction that cannot describe a partial exit.
+
+        Raises:
+            ValueError: If the price is not positive or the fraction is outside (0, 1).
+        """
+        if self.trigger_price <= Decimal("0"):
+            raise ValueError("ScaleOut trigger_price must be positive")
+        if not Decimal("0") < self.exit_fraction < Decimal("1"):
+            raise ValueError("ScaleOut exit_fraction must be between 0 and 1, exclusive")
+
+
+@dataclass(frozen=True, slots=True)
 class TradeIntent:
     """A strategy's request to trade. Inert until the risk engine approves it.
 
@@ -78,6 +106,7 @@ class TradeIntent:
         limit_price: Limit price for non-market orders.
         stop_loss: Protective stop level.
         take_profit: Protective target level.
+        scale_out: Optional first target that closes part of the position. Entries only.
         exit_reason: Reason recorded on the resulting fill, for exits.
         mechanism_tag: Which repeatable market condition this trade claims to exploit.
             Required by Directive 5, and required to be non-empty: a trade whose author
@@ -96,17 +125,29 @@ class TradeIntent:
     limit_price: Decimal | None = None
     stop_loss: Decimal | None = None
     take_profit: Decimal | None = None
+    scale_out: ScaleOut | None = None
     exit_reason: ExitReason | None = None
     mechanism_tag: str = ""
     rationale: Mapping[str, float] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
-        """Reject an entry intent with no stated mechanism.
+        """Reject an unexplained entry, or a scale-out that cannot work.
 
         Raises:
-            ValueError: If an entry declares no mechanism tag. Exits are exempt: their
-                mechanism is the entry's.
+            ValueError: If an entry declares no mechanism tag (exits are exempt: their
+                mechanism is the entry's), an exit carries a ``scale_out``, or the first
+                target lies beyond the final one.
         """
+        if self.scale_out is not None:
+            if self.is_exit:
+                raise ValueError(f"Exit intent {self.intent_id} cannot carry a scale_out")
+            if (
+                self.take_profit is not None
+                and (self.take_profit - self.scale_out.trigger_price) * self.direction.sign < 0
+            ):
+                raise ValueError(
+                    f"Entry intent {self.intent_id}: the scale_out trigger is beyond take_profit"
+                )
         if not self.is_exit and not self.mechanism_tag.strip():
             raise ValueError(
                 f"Entry intent {self.intent_id} declares no mechanism_tag; Directive 5 "

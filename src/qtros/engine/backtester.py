@@ -22,6 +22,12 @@ untrusted. There is no path by which an unreconciled number reaches a report unm
 Protective levels are tracked here, not in the portfolio. The portfolio books fills and
 knows nothing about intents; the stop and target travel on the intent, so the engine
 remembers them per lifecycle and arms them on the position copy it hands to the broker.
+
+**Scale-outs (ASS-012).** An entry may also carry a first target that closes part of the
+position and moves the stop on the rest to the average entry price. It is resolved inside
+step 2, so the seven-step order is unchanged. Bar data cannot show what happened after the
+first target within the same bar, so under ``ADVERSE_FIRST`` a bar that also touched the
+entry price is assumed to have stopped the remainder there.
 """
 
 from __future__ import annotations
@@ -33,20 +39,28 @@ from typing import TYPE_CHECKING, Final
 import structlog
 
 from qtros.alpha.base import IStrategy, verify_feature_provenance
-from qtros.domain.enums import OrderRejectionCode
+from qtros.domain.enums import Direction, ExitReason, OrderRejectionCode, PathAssumption
 from qtros.domain.errors import QtrosError
 from qtros.domain.orders import ApprovedOrder, RejectedIntent, TradeIntent
 from qtros.engine.context import BarContextFactory
 from qtros.engine.portfolio import Portfolio, equity_curve_bounds
+from qtros.execution.broker import ProtectiveTrigger
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
-    from qtros.domain.execution import EquitySnapshot, ExecutionFill, ReconciliationReport, Trade
+    from qtros.domain.execution import (
+        EquitySnapshot,
+        ExecutionFill,
+        PositionState,
+        ReconciliationReport,
+        Trade,
+    )
     from qtros.domain.feature_contracts import FeatureFrame, SealedFeatureSet
     from qtros.domain.identifiers import SequentialIdFactory, TradeId
     from qtros.domain.instrument import InstrumentSpec
     from qtros.domain.market import BarData
+    from qtros.domain.orders import ScaleOut
     from qtros.domain.signals import PortfolioView, StrategyState
     from qtros.execution.broker import BrokerResult, SimulatedBroker
     from qtros.risk.engine import RiskEngine, RiskEvent
@@ -64,20 +78,22 @@ class ReconciliationFailedError(BacktestError):
 
 @dataclass(frozen=True, slots=True)
 class ProtectiveLevels:
-    """Resting stop and target for one position lifecycle.
+    """Resting stop, target, and scale-out for one position lifecycle.
 
     Attributes:
         stop: Protective stop price, if any.
         target: Protective target price, if any.
+        scale_out: The first target, until it has been reached.
     """
 
     stop: Decimal | None
     target: Decimal | None
+    scale_out: ScaleOut | None = None
 
     @property
     def armed(self) -> bool:
-        """Return whether either level is set."""
-        return self.stop is not None or self.target is not None
+        """Return whether any level is set."""
+        return self.stop is not None or self.target is not None or self.scale_out is not None
 
 
 @dataclass(frozen=True, slots=True)
@@ -338,7 +354,9 @@ class Backtester:
             self._pending.append(approved)
             if not approved.is_exit:
                 self._pending_levels[approved.order_id] = ProtectiveLevels(
-                    stop=intent.stop_loss, target=intent.take_profit
+                    stop=intent.stop_loss,
+                    target=intent.take_profit,
+                    scale_out=intent.scale_out,
                 )
             elif (
                 view.open_position is not None and approved.quantity >= view.open_position.quantity
@@ -406,7 +424,7 @@ class Backtester:
             self._levels.pop(outcome.closed_trade.trade_id, None)
 
     def _resolve_protective_exit(self, bar: BarData, index: int) -> None:
-        """Fire a resting stop or target if bar ``index`` reached it (G-3 step 2).
+        """Fire a resting stop, first target, or target that bar ``index`` reached (G-3 step 2).
 
         Args:
             bar: The bar to test.
@@ -419,18 +437,139 @@ class Backtester:
         if levels is None or not levels.armed:
             return
 
-        armed = replace(position, current_stop=levels.stop, current_target=levels.target)
-        trigger = self._broker.resolve_protective_exit(armed, bar)
+        # Until the first target is reached it stands in for the final one, which is beyond
+        # it; the broker's own path rule then decides between it and the stop.
+        scale: ScaleOut | None = levels.scale_out
+        target = scale.trigger_price if scale is not None else levels.target
+        trigger = self._broker.resolve_protective_exit(
+            replace(position, current_stop=levels.stop, current_target=target), bar
+        )
         if trigger is None:
             return
+        if scale is None or trigger.reason is ExitReason.STOP_LOSS:
+            self._close_at_level(position, position.quantity, trigger, bar, index)
+            return
+        self._scale_out(position, levels, scale, trigger, bar, index)
 
+    def _scale_out(
+        self,
+        position: PositionState,
+        levels: ProtectiveLevels,
+        scale: ScaleOut,
+        trigger: ProtectiveTrigger,
+        bar: BarData,
+        index: int,
+    ) -> None:
+        """Take part of the position off, then re-arm or close the rest on the same bar.
+
+        If the part, or what it would leave, is too small to trade, nothing is closed but
+        the stop still moves.
+
+        Args:
+            position: The open position.
+            levels: Its resting levels.
+            scale: The first target that was reached.
+            trigger: The broker's trigger for it.
+            bar: The bar that reached it.
+            index: Its index.
+        """
+        part: Decimal = self._instrument.round_quantity(position.quantity * scale.exit_fraction)
+        if (
+            self._instrument.is_tradeable_quantity(part)
+            and self._instrument.is_tradeable_quantity(position.quantity - part)
+            and not self._close_at_level(position, part, trigger, bar, index)
+        ):
+            return  # Unfilled (a zero-volume bar): the levels stay as they were.
+
+        stop: Decimal | None = levels.stop
+        if scale.stop_to_breakeven:
+            entry = self._instrument.round_price(
+                position.avg_entry_price, direction=position.direction, adverse=True
+            )
+            # A stop only ever tightens.
+            if stop is None or (entry - stop) * position.direction.sign > 0:
+                stop = entry
+        rest = ProtectiveLevels(stop=stop, target=levels.target)
+        self._levels[position.trade_id] = rest
+
+        remaining = self._portfolio.position
+        assert remaining is not None
+        after = self._trigger_after_scale_out(remaining, rest, trigger, bar)
+        if after is not None:
+            self._close_at_level(remaining, remaining.quantity, after, bar, index)
+
+    def _trigger_after_scale_out(
+        self,
+        position: PositionState,
+        levels: ProtectiveLevels,
+        first: ProtectiveTrigger,
+        bar: BarData,
+    ) -> ProtectiveTrigger | None:
+        """Decide what the same bar did to the remainder once the first target was reached.
+
+        The broker's check cannot be reused for the stop: the moved stop did not exist at
+        the bar's open, so the open being through it is not a gap.
+
+        Args:
+            position: The remaining position.
+            levels: Its levels after the scale-out.
+            first: The first target's trigger.
+            bar: The bar.
+
+        Returns:
+            The exit the bar implies, or ``None`` if the remainder survives it.
+        """
+        final = self._broker.resolve_protective_exit(
+            replace(position, current_stop=None, current_target=levels.target), bar
+        )
+        if final is not None and final.gapped:
+            return final  # The open was already past both targets: nothing is ambiguous.
+
+        stop: Decimal | None = levels.stop
+        if stop is None:
+            return final
+        is_long: bool = position.direction is Direction.LONG
+        touched: bool = bar.low <= stop if is_long else bar.high >= stop
+        if not touched:
+            return final
+        # The close comes after the first target, so a close through the stop is certain.
+        # Any other touch may have come before it: the path assumption decides.
+        certain: bool = bar.close <= stop if is_long else bar.close >= stop
+        if self._broker.path_assumption is not PathAssumption.ADVERSE_FIRST and (
+            final is not None or not certain
+        ):
+            return final
+        # A stop already through the market when it is placed fills at the market.
+        fill: Decimal = min(stop, first.fill_price) if is_long else max(stop, first.fill_price)
+        return ProtectiveTrigger(ExitReason.STOP_LOSS, stop, fill, gapped=False)
+
+    def _close_at_level(
+        self,
+        position: PositionState,
+        quantity: Decimal,
+        trigger: ProtectiveTrigger,
+        bar: BarData,
+        index: int,
+    ) -> bool:
+        """Close ``quantity`` at a triggered level, through the risk gate and the broker.
+
+        Args:
+            position: The open position.
+            quantity: Lots to close.
+            trigger: The level that fired and its fill price.
+            bar: The bar it fired on.
+            index: Its index.
+
+        Returns:
+            Whether the exit filled. A refusal is recorded and leaves the levels armed.
+        """
         intent = TradeIntent(
             intent_id=self._ids.next_intent_id(),
             ts_utc=bar.ts_utc,
             instrument_id=self._instrument.instrument_id,
             direction=position.direction.opposite,
             is_exit=True,
-            requested_quantity=position.quantity,
+            requested_quantity=quantity,
             exit_reason=trigger.reason,
         )
         view: PortfolioView = self._portfolio.view(
@@ -440,7 +579,7 @@ class Backtester:
         if approval.order is None:
             assert approval.rejection is not None
             self._rejected.append(approval.rejection)
-            return
+            return False
 
         result: BrokerResult = self._broker.submit(
             approval.order,
@@ -458,15 +597,18 @@ class Backtester:
                     rejected_at_utc=bar.ts_utc,
                 )
             )
-            return
+            return False
 
         self._portfolio.apply_fill(result.fill, bar_index=index)
-        self._levels.pop(position.trade_id, None)
+        if self._portfolio.position is None:
+            self._levels.pop(position.trade_id, None)
         _LOGGER.debug(
             "engine.protective_exit",
             bar_index=index,
             reason=str(trigger.reason),
+            quantity=str(quantity),
             trigger=str(trigger.trigger_price),
             fill=str(trigger.fill_price),
             gapped=trigger.gapped,
         )
+        return True

@@ -1,4 +1,4 @@
-"""AUD/JPY Asian-session sweep and reclaim (``audjpy_asian_sweep`` 1.0.0).
+"""AUD/JPY Asian-session sweep and reclaim (``audjpy_asian_sweep`` 1.0.0 and 1.1.0).
 
 A port of the Cycle 1 strategy (a TradingView script translated to one Python file, July
 2026) into this system's rules.
@@ -21,11 +21,9 @@ Entry, on a closed five-minute bar inside the 04:00-17:00 New York trade window:
 
 Deviations from the Cycle 1 script, each forced by this system's rules or engine:
 
-1. **No 50% partial exit at 1R and no move-to-breakeven.** The engine has one resting stop
-   and one resting target per position. Adding a second target, or moving a stop after
-   entry, changes the run-loop ordering ruling (G-3) and the protected orders module, so
-   they are left for a PI ruling rather than approximated here. Results are therefore not
-   comparable to the Cycle 1 trade log.
+1. **1.0.0 has no 50% partial exit at 1R and no move-to-breakeven.** The engine could not do
+   either when it was written. 1.1.0 adds both and changes nothing else (ASS-012 states how
+   they are resolved within a bar). 1.0.0 is kept so its runs can be re-created.
 2. **Risk and target are measured from the signal bar's close**, not the next bar's open.
    The script read the next bar's open to place the stop, a small look-ahead.
 3. **ATR, ADX, range, and sweep extremes are as of the previous bar** (the T-1 rule). The
@@ -39,6 +37,7 @@ Deviations from the Cycle 1 script, each forced by this system's rules or engine
 
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import time, timedelta
 from decimal import Decimal
 from typing import TYPE_CHECKING, Final
@@ -47,7 +46,7 @@ from zoneinfo import ZoneInfo
 from qtros.alpha.base import StrategyBase, register_strategy
 from qtros.domain.enums import Direction, ExitReason
 from qtros.domain.errors import ConfigurationError
-from qtros.domain.orders import TradeIntent
+from qtros.domain.orders import ScaleOut, TradeIntent
 from qtros.domain.signals import StrategyDecision
 
 if TYPE_CHECKING:
@@ -260,4 +259,45 @@ class AudJpyAsianSweep(StrategyBase):
                 "atr": float(atr),
                 "risk": float(risk),
             },
+        )
+
+
+@register_strategy("audjpy_asian_sweep", "1.1.0")
+class AudJpyAsianSweepScaleOut(AudJpyAsianSweep):
+    """1.0.0 plus the Cycle 1 exits: part off at a first target, then stop to breakeven."""
+
+    def _entry(
+        self,
+        ctx: BarContext,
+        direction: Direction,
+        extreme: Decimal,
+        atr: Decimal,
+        range_low: Decimal,
+        range_high: Decimal,
+    ) -> TradeIntent:
+        """Build the 1.0.0 entry and attach the first target.
+
+        Args:
+            ctx: The bar context.
+            direction: Side to enter.
+            extreme: The sweep extreme, the unclamped stop.
+            atr: ATR as of the previous bar.
+            range_low: Asian range low.
+            range_high: Asian range high.
+
+        Returns:
+            The entry intent, with ``partial_fraction`` of the position to close at
+            ``partial_at_r`` times the risk, measured like the final target.
+        """
+        intent = super()._entry(ctx, direction, extreme, atr, range_low, range_high)
+        risk = Decimal(str(intent.rationale["risk"]))
+        first = ctx.bar.close + risk * self.param_decimal("partial_at_r") * direction.sign
+        return replace(
+            intent,
+            scale_out=ScaleOut(
+                trigger_price=ctx.instrument.round_price(
+                    first, direction=direction.opposite, adverse=True
+                ),
+                exit_fraction=self.param_decimal("partial_fraction"),
+            ),
         )

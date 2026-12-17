@@ -39,7 +39,7 @@ REQUIRED: dict[str, tuple[str, ...]] = {
     "qtros/domain/feature_contracts.py": ("BASE_COLUMNS", "SealedFeature", "SealedFeatureSet"),
     "qtros/domain/instrument.py": ("InstrumentSpec",),
     "qtros/domain/market.py": ("BarData",),
-    "qtros/domain/orders.py": ("RISK_APPROVAL", "ApprovedOrder", "TradeIntent"),
+    "qtros/domain/orders.py": ("RISK_APPROVAL", "ApprovedOrder", "ScaleOut", "TradeIntent"),
     "qtros/domain/signals.py": ("BarContext", "FeatureRow", "UnknownFeatureError"),
     "qtros/domain/data_contracts.py": (
         "SourceSpec",
@@ -105,7 +105,12 @@ REQUIRED: dict[str, tuple[str, ...]] = {
         "RiskEvent",
     ),
     "qtros/alpha/base.py": ("StrategyBase", "register_strategy", "verify_feature_provenance"),
-    "qtros/engine/backtester.py": ("Backtester", "Backtester._step", "BacktestResult"),
+    "qtros/engine/backtester.py": (
+        "Backtester",
+        "Backtester._step",
+        "Backtester._scale_out",
+        "BacktestResult",
+    ),
     # ARCH-009 — timekeeping, wiring, Layer 5, persistence
     "qtros/domain/timekeeping/calendar.py": (
         "SessionCalendar",
@@ -177,6 +182,7 @@ REQUIRED: dict[str, tuple[str, ...]] = {
     "qtros/alpha/strategies/audjpy_asian_sweep.py": (
         "AudJpyAsianSweep",
         "AudJpyAsianSweep.evaluate",
+        "AudJpyAsianSweepScaleOut",
         "in_window",
     ),
     "qtros/setup_check.py": ("run_setup_check",),
