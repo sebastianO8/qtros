@@ -14,6 +14,9 @@ import pytest
 from typer.testing import CliRunner
 
 from qtros.cli import app
+from qtros.data.store import WarehouseStore
+from qtros.domain.enums import Timeframe
+from qtros.domain.identifiers import InstrumentId
 from qtros.setup_check import SetupReport, Status, run_setup_check
 from tests.test_builder import CONFIG_ROOT, synthetic_bars
 from tests.test_cli_workflow import populate
@@ -123,6 +126,33 @@ class TestReady:
         assert "2024-01-08" in by_id["partial"].reason
         assert "nothing is loaded" in by_id["absent"].reason
         assert by_id["partial"].fix == "qtros ingest dukascopy_m5"
+
+    def test_a_fair_test_backtest_is_suggested_first(self, project: Path) -> None:
+        plan = """validation:
+  in_sample: {start: 2024-01-08, end: 2024-01-10}
+  out_of_sample: {start: 2024-01-10, end: 2024-01-12}
+  min_segment_trades: 1
+  walk_forward:
+    windows:
+      - {start: 2024-01-08, end: 2024-01-10}
+      - {start: 2024-01-10, end: 2024-01-12}
+"""
+        text = BACKTEST_TEMPLATE.format(label="fair", start="2024-01-08", end="2024-01-12")
+        target = project / "config" / "backtest" / "zz_fair.yaml"
+        target.write_text(text + plan, encoding="utf-8")
+        assert check(project).next_step == "qtros run zz_fair"
+
+
+class TestStoredRange:
+    def test_returns_bounds_without_the_optional_pytz_package(self, project: Path) -> None:
+        warehouse = project / "data_lake" / "warehouse" / "qtros.duckdb"
+        with WarehouseStore(warehouse, read_only=True) as store:
+            stored = store.stored_range(InstrumentId("AUDJPY"), Timeframe.M5)
+            empty = store.stored_range(InstrumentId("CADJPY"), Timeframe.M5)
+        assert stored.row_count > 0
+        assert stored.first_ts_utc is not None and stored.last_ts_utc is not None
+        assert stored.first_ts_utc < stored.last_ts_utc
+        assert (empty.row_count, empty.first_ts_utc, empty.last_ts_utc) == (0, None, None)
 
 
 class TestNoData:

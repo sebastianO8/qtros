@@ -100,6 +100,8 @@ class BacktestReadiness:
         fix: The exact next step when it is not ready; empty when it is.
         needs_download: ``True`` when the raw files are missing, so loading comes after
             downloading.
+        fair_test: ``True`` when the backtest carries a validation plan, so its result
+            includes the out-of-sample and walk-forward checks.
     """
 
     backtest_id: str
@@ -107,6 +109,7 @@ class BacktestReadiness:
     reason: str = ""
     fix: str = ""
     needs_download: bool = False
+    fair_test: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -333,6 +336,7 @@ class _Need:
     timeframe_text: str
     start: date
     end: date
+    fair_test: bool
 
 
 def _judge(need: _Need, store: WarehouseStore, *, raw_present: bool) -> BacktestReadiness:
@@ -359,7 +363,7 @@ def _judge(need: _Need, store: WarehouseStore, *, raw_present: bool) -> Backtest
             fix=load if raw_present else _download_first(need.source_id, load),
             needs_download=not raw_present,
         )
-    return BacktestReadiness(need.backtest_id, ready=True)
+    return BacktestReadiness(need.backtest_id, ready=True, fair_test=need.fair_test)
 
 
 def _download_first(source_id: str, load: str) -> str:
@@ -498,6 +502,7 @@ def _check_warehouse(
             timeframe_text=str(item.source.stored_timeframe),
             start=item.backtest.date_range.start,
             end=item.backtest.date_range.end,
+            fair_test=item.backtest.validation is not None,
         )
         for backtest_id, item in sorted(resolved.items())
     ]
@@ -542,13 +547,18 @@ def _check_warehouse(
 
 
 def _next_step(checks: list[CheckResult], backtests: tuple[BacktestReadiness, ...]) -> str:
-    """Pick the single most useful next action."""
+    """Pick the single most useful next action.
+
+    Among backtests that are ready, one with a validation plan comes first: it is the one
+    whose result says the most about a strategy.
+    """
     for check in checks:
         if check.status is Status.PROBLEM:
             return check.fix
-    for item in backtests:
-        if item.ready:
-            return f"qtros run {item.backtest_id}"
+    ready = [item for item in backtests if item.ready]
+    if ready:
+        chosen = next((item for item in ready if item.fair_test), ready[0])
+        return f"qtros run {chosen.backtest_id}"
     loadable = [b for b in backtests if b.fix and not b.needs_download]
     if loadable:
         return loadable[0].fix

@@ -571,18 +571,29 @@ class WarehouseStore:
         Returns:
             Row count and timestamp bounds. Bounds are ``None`` when nothing is stored.
         """
-        row: tuple[object, ...] | None = self.connection.execute(
-            f"SELECT COUNT(*), MIN(ts_utc), MAX(ts_utc) FROM {BARS_TABLE} "
-            "WHERE instrument_id = ? AND timeframe = ?;",
+        # Read through Arrow (.pl()): fetchone() on a TIMESTAMPTZ needs the optional pytz
+        # package, which is not a dependency of this project.
+        summary: pl.DataFrame = self.connection.execute(
+            f"SELECT COUNT(*) AS n, MIN(ts_utc) AS first_ts, MAX(ts_utc) AS last_ts "
+            f"FROM {BARS_TABLE} WHERE instrument_id = ? AND timeframe = ?;",
             [str(instrument_id), str(timeframe)],
-        ).fetchone()
+        ).pl()
+        return self._extent(instrument_id, timeframe, summary)
 
-        if row is None:
-            return StoredRange(instrument_id, timeframe, 0, None, None)
-
-        first: datetime | None = row[1] if isinstance(row[1], datetime) else None
-        last: datetime | None = row[2] if isinstance(row[2], datetime) else None
-        return StoredRange(instrument_id, timeframe, _as_int(row[0]), first, last)
+    @staticmethod
+    def _extent(
+        instrument_id: InstrumentId, timeframe: Timeframe, summary: pl.DataFrame
+    ) -> StoredRange:
+        """Build a :class:`StoredRange` from a one-row ``n, first_ts, last_ts`` summary."""
+        first: object = summary["first_ts"][0]
+        last: object = summary["last_ts"][0]
+        return StoredRange(
+            instrument_id,
+            timeframe,
+            _as_int(summary["n"][0]),
+            first if isinstance(first, datetime) else None,
+            last if isinstance(last, datetime) else None,
+        )
 
     def window_extent(
         self,
@@ -613,8 +624,7 @@ class WarehouseStore:
         self._require_aware(start_utc, "start_utc")
         self._require_aware(end_utc, "end_utc")
         try:
-            # Read through Arrow (.pl()): fetchone() on a TIMESTAMPTZ needs the optional
-            # pytz package, which a plain install may not have.
+            # Through Arrow for the same reason as stored_range.
             summary: pl.DataFrame = self.connection.execute(
                 f"SELECT COUNT(*) AS n, MIN(ts_utc) AS first_ts, MAX(ts_utc) AS last_ts "
                 f"FROM {BARS_TABLE} "
@@ -626,16 +636,7 @@ class WarehouseStore:
                 "Window query failed; the file is not a usable warehouse",
                 cause=str(exc),
             ) from exc
-        count = _as_int(summary["n"][0])
-        first: object = summary["first_ts"][0]
-        last: object = summary["last_ts"][0]
-        return StoredRange(
-            instrument_id,
-            timeframe,
-            count,
-            first if isinstance(first, datetime) else None,
-            last if isinstance(last, datetime) else None,
-        )
+        return self._extent(instrument_id, timeframe, summary)
 
     def known_series(self) -> tuple[tuple[InstrumentId, Timeframe], ...]:
         """Return every (instrument, timeframe) pair present in the warehouse.
