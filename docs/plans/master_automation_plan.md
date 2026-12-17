@@ -133,7 +133,7 @@ this section, this section is current.
 
 | Check | Result |
 |---|---|
-| The seven-check gate (directive A1) | All exit 0; 620 tests pass |
+| The seven-check gate (directive A1) | All exit 0; 651 tests pass |
 | GitHub Actions | Runs the same seven checks on every push to `main`; first run passed on `098e6c6` |
 
 Built since 2026-10-03: `uv.lock`; HistData AUD/JPY 2023-2025 ingest; first real-data runs;
@@ -148,7 +148,8 @@ PI (see `CLAUDE.md`).
 
 Done 2026-12-17 with PI approval: trading costs corrected (ASS-003), "publishable" requires the
 out-of-sample and walk-forward gates, and two packages that do not exist removed from the
-import contract.
+import contract. Scale-outs built (ASS-012; `domain/orders.py` changed on the PI's instruction to
+the lead to use its own judgement), with `audjpy_asian_sweep` 1.1.0.
 
 Waiting on the PI, with recommendations in
 [`docs/proposals/usability_phase_findings.md`](../proposals/usability_phase_findings.md): older data.
@@ -264,7 +265,8 @@ The hard gate under A1 is the full toolchain since 2026-10-03: `check_sources.py
 | 7 | Phase 2. ✅ `uv.lock`, first real-data runs (HistData), `audjpy_asian_sweep` 1.0.0. Open: real Dukascopy ingest (its website terms need checking first), prop-firm daily rules | A1 (full) | A5 |
 | 8 | ✅ Out-of-sample and walk-forward testing; CI | A1 (full) | A5 |
 | 9 | ✅ Usability phase (2026-12-16): setup check, plain summaries, run comparison, strategy starter, error guidance, guide and glossary | A1 (full) | PI |
-| 10 | Next, each needing a PI decision: correct trading costs; "publishable" requires the fair tests; partial exit and breakeven; older unseen data | A1 (full) | PI |
+| 10 | ✅ Trading costs corrected; "publishable" requires the fair tests; partial exit and breakeven (2026-12-17) | A1 (full) | PI |
+| 11 | Next, needing a PI decision: older unseen data | A1 (full) | PI |
 
 Each step begins by re-running the gate on the untouched tree, so a red inherited from outside the session is reported rather than blamed on the step.
 

@@ -26,7 +26,10 @@ good as it can be. Tests and protected files changed under that instruction are 
   `test_publishable_single_period_run_never_reads_as_proven`.
 - **Import contract no longer names packages that do not exist.** Done.
 - **Push to GitHub.** Done with this note.
-- **"Take half off, move stop to breakeven".** In progress: the `orders.py` diff in the findings
-  document (protected file), then the engine step, strategy version 1.1.0 and tests.
+- **"Take half off, move stop to breakeven".** Done. One protected file changed,
+  `src/qtros/domain/orders.py` (adds `ScaleOut`). The engine resolves it in step 2 (ASS-012), and
+  the Asian-session strategy uses it as version 1.1.0. Version 1.0.0 gives the same fills as before.
+  Result: −37.5%, worse than 1.0.0.
+- **Running the same test twice in a day** now says so at once and explains what to do.
 
 Still needs the PI: downloading older price data.

@@ -5,7 +5,9 @@ Written 2026-12-16 by the lead agent for the PI, before anything was changed.
 **Update, 2026-12-17.** The PI approved sections 1 and 5, and both are done. The corrected-cost
 result was confirmed by a real run, `20261217-AUDJPY_ASIAN_SWEEP-e6a5763f`. Section 5 turned out to
 need three test changes, not two; the third is in `tests/test_plain_summary.py`. Section 2 needs no
-change. The text below is kept as written.
+change. Section 3 is built, with two corrections to rules 5 and "breakeven" that are written down in
+ASS-012 of [`assumptions.md`](../validation/assumptions.md). Only section 4 still needs a decision.
+The text below is kept as written.
 
 ## 1. Trading costs look about ten times too low
 

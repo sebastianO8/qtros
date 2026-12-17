@@ -277,9 +277,9 @@ same day. Re-run today, the same data would pass the gate without an override.
 Run `20261012-AUDJPY_ASIAN_SWEEP-42af60d1`, from commit `1c267d3`, on the same
 HistData.com data. This is a port of the strategy from my original script. Price trades
 beyond the Asian-session range (19:00–04:00 New York), then closes back inside it, and
-the strategy fades the move. The port does not include the original's 50% partial exit
-at 1R or its move-to-breakeven stop, because the engine supports only one stop and one
-target per position. The module docstring of
+the strategy fades the move. This version does not include the original's 50% partial exit
+at 1R or its move-to-breakeven stop, which the engine could not do at the time (version 1.1.0
+has both; see the fourth run below). The module docstring of
 `src/qtros/alpha/strategies/audjpy_asian_sweep.py` lists every difference from the
 original. Artifacts are in [`docs/asian_sweep_run/`](docs/asian_sweep_run/).
 
@@ -332,9 +332,27 @@ Neither run is publishable: every period tested overlaps the dates the strategy 
 With the corrected costs, ¥18,000 of the loss was trading costs; the other ¥11,862 was the trades
 themselves.
 
+### Fourth real-data run: with the original script's exits (17 December 2026)
+
+Run `20261217-AUDJPY_ASIAN_SWEEP-9aec1403`, strategy version 1.1.0. It adds the two exits the port
+had left out: close half once the trade is ahead by the amount it risked, then move the stop on
+the rest to the entry price. Same data, costs and risk limits as the corrected run above.
+
+| | 1.0.0 | 1.1.0, half off and breakeven |
+|---|---|---|
+| Result on ¥100,000 | −¥29,862 (−29.9%) | −¥37,504 (−37.5%) |
+| Biggest fall (limit 10%) | 37.2% | 39.9% |
+| Trades won | 70 of 212 (33%) | 96 of 217 (44%) |
+| Half-year windows that lost money | 5 of 6 | 6 of 6 |
+| Verdict | **FAIL** | **FAIL** |
+
+**It won more often and lost more money.** Taking half off early made the winners smaller, while
+most losing trades still lost the full amount. When one price bar can't show which came first,
+QTROS assumes the worse order. That decided 8 of the 217 trades.
+
 **The strategy lost money in both parts.** This is a fuller answer than the 22-trade run above,
 but still not a final one: 212 trades is below the 400 required, two-thirds of its signals never
-traded, and the original's partial exit is missing.
+traded, and this version leaves out the original's partial exit.
 
 ### What works
 
@@ -355,8 +373,6 @@ traded, and the original's partial exit is missing.
 - **Trading costs are a typical figure, not a real broker's.** AUD/JPY uses 1.5 pips with no
   commission. Put your own broker's numbers in `config/instruments/AUDJPY.yaml` and
   `config/friction/retail_fx_typical.yaml`.
-- **The Asian-session port is partial.** The original's partial exit and breakeven stop are
-  designed but not built.
 - **There is no unseen data.** Every price file loaded covers the dates the strategy was designed on.
 - **A drawdown halt ends a run for good.** The `research_no_halt` risk profile avoids this for
   research runs. Prop-firm daily rules can be written in a config but are not enforced.
