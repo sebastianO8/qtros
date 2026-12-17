@@ -243,6 +243,48 @@ def ingest(
 
 
 @app.command()
+def check(
+    config_root: ConfigRoot = None,
+    warehouse: Annotated[
+        Path, typer.Option("--warehouse", help="DuckDB file to inspect (read-only).")
+    ] = Path("./data_lake/warehouse/qtros.duckdb"),
+    input_root: Annotated[Path, typer.Option("--input-root")] = Path("./data_lake/raw"),
+) -> None:
+    """Check that the install, configs and data are ready, and say how to fix what is not."""
+    from qtros.setup_check import Status, run_setup_check
+
+    configure_logging("WARNING", "console")
+    report = run_setup_check(
+        config_root=config_root or DEFAULT_CONFIG_ROOT,
+        warehouse_path=warehouse,
+        input_root=input_root,
+    )
+    colours = {
+        Status.OK: typer.colors.GREEN,
+        Status.WARN: typer.colors.YELLOW,
+        Status.PROBLEM: typer.colors.RED,
+    }
+    for item in report.checks:
+        typer.secho(f"[{item.status:<7}] {item.name}: {item.found}", fg=colours[item.status])
+        if item.fix:
+            typer.echo(f"          fix: {item.fix}")
+    if report.backtests:
+        typer.echo("")
+        typer.echo("Backtests")
+        for entry in report.backtests:
+            if entry.ready:
+                typer.secho(f"  Ready to run      {entry.backtest_id}", fg=typer.colors.GREEN)
+            else:
+                typer.secho(
+                    f"  Not ready         {entry.backtest_id}, because {entry.reason}",
+                    fg=typer.colors.RED,
+                )
+    typer.echo("")
+    typer.echo(f"Next step: {report.next_step}")
+    raise typer.Exit(code=report.exit_code)
+
+
+@app.command()
 def registry(
     results_root: Annotated[Path, typer.Option("--results-root")] = Path("./results"),
     output: Annotated[Path, typer.Option("--output", help="Markdown destination.")] = Path(

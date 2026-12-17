@@ -584,6 +584,59 @@ class WarehouseStore:
         last: datetime | None = row[2] if isinstance(row[2], datetime) else None
         return StoredRange(instrument_id, timeframe, _as_int(row[0]), first, last)
 
+    def window_extent(
+        self,
+        instrument_id: InstrumentId,
+        timeframe: Timeframe,
+        start_utc: datetime,
+        end_utc: datetime,
+    ) -> StoredRange:
+        """Return the extent of stored history inside a half-open window.
+
+        A cheap read-only summary (one aggregate query, no bars transferred), for
+        preflight checks that only need to know whether a window is covered.
+
+        Args:
+            instrument_id: Instrument to describe.
+            timeframe: Interval to describe.
+            start_utc: Inclusive lower bound. Must be timezone-aware.
+            end_utc: Exclusive upper bound. Must be timezone-aware.
+
+        Returns:
+            Row count and timestamp bounds of the bars inside the window; bounds are
+            ``None`` when none are stored there.
+
+        Raises:
+            WarehouseError: If a bound is timezone-naive, or the file is not a usable
+                warehouse (for example its tables are missing).
+        """
+        self._require_aware(start_utc, "start_utc")
+        self._require_aware(end_utc, "end_utc")
+        try:
+            # Read through Arrow (.pl()): fetchone() on a TIMESTAMPTZ needs the optional
+            # pytz package, which a plain install may not have.
+            summary: pl.DataFrame = self.connection.execute(
+                f"SELECT COUNT(*) AS n, MIN(ts_utc) AS first_ts, MAX(ts_utc) AS last_ts "
+                f"FROM {BARS_TABLE} "
+                "WHERE instrument_id = ? AND timeframe = ? AND ts_utc >= ? AND ts_utc < ?;",
+                [str(instrument_id), str(timeframe), start_utc, end_utc],
+            ).pl()
+        except duckdb.Error as exc:
+            raise WarehouseError(
+                "Window query failed; the file is not a usable warehouse",
+                cause=str(exc),
+            ) from exc
+        count = _as_int(summary["n"][0])
+        first: object = summary["first_ts"][0]
+        last: object = summary["last_ts"][0]
+        return StoredRange(
+            instrument_id,
+            timeframe,
+            count,
+            first if isinstance(first, datetime) else None,
+            last if isinstance(last, datetime) else None,
+        )
+
     def known_series(self) -> tuple[tuple[InstrumentId, Timeframe], ...]:
         """Return every (instrument, timeframe) pair present in the warehouse.
 
