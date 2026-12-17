@@ -40,7 +40,7 @@
 {% if not trusted %}<div class="banner fail">UNTRUSTED — this run did not reconcile or was produced from a dirty working tree. Figures below are not evidence.</div>{% endif %}
 {% for mark in watermarks %}<div class="banner warn">WATERMARK — {{ mark }}</div>{% endfor %}
 {% if gates.publishable and validation %}<div class="banner pass">Every gate passed with a sufficient sample, the out-of-sample and walk-forward gates included.</div>
-{% elif gates.publishable %}<div class="banner pass">All in-sample gates passed with a sufficient sample. OOS decay and walk-forward remain NOT_EVALUATED.</div>{% endif %}
+{% elif gates.overall == "PASS" and gates.not_evaluated %}<div class="banner warn">Not publishable: the in-sample gates passed, but OOS decay and walk-forward remain NOT_EVALUATED.</div>{% endif %}
 
 <h2>Summary</h2>
 <div class="tiles">

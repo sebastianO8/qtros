@@ -12,8 +12,8 @@ evaluated from a single in-sample run. Without a
 with one, they are scored like every other metric gate, with the plan's per-segment trade
 floor (decay) or the strategy's significance floor over all windows (walk-forward) as the
 sample requirement, and the score's watermarks join the report's. A run is *publishable*
-only when every evaluated gate passes, nothing is unevaluated by reason of sample size,
-and no watermark is present.
+only when every gate was evaluated, those two included, every one passes, and no watermark
+is present (PI ruling, 2026-12-16). A single-period run is therefore never publishable.
 """
 
 from __future__ import annotations
@@ -85,9 +85,13 @@ class GateReport:
 
     @property
     def publishable(self) -> bool:
-        """Return whether the result may be recorded as a validated pass."""
+        """Return whether the result may be recorded as a validated pass.
+
+        A run whose out-of-sample and walk-forward gates were not evaluated never is.
+        """
         return (
             self.overall is GateVerdict.PASS
+            and self.fully_evaluated
             and not self.watermarks
             and self.kill_criterion.verdict is not GateVerdict.FAIL
         )

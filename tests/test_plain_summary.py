@@ -157,7 +157,7 @@ class TestMoney:
 class TestNotProven:
     def test_publishable_single_period_run_never_reads_as_proven(self, scored: ScoredRun) -> None:
         report = all_passing(scored.report, fair_tests_run=False)
-        assert report.gates.publishable  # the owner is ruling on this separately
+        assert not report.gates.publishable
         summary = plain_summary(
             report,
             calm(scored.result),

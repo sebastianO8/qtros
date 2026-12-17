@@ -18,8 +18,7 @@ It answers two different trust questions and never merges them:
   no early halt or exposure limit that hides most of the strategy's behaviour.
 
 A run is described as having passed every check only when both answers are yes and every
-gate, the fair tests included, passed. A single-period run never reads as proven, whatever
-``GateReport.publishable`` says.
+gate, the fair tests included, passed. A single-period run never reads as proven.
 """
 
 from __future__ import annotations

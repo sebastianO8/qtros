@@ -251,7 +251,7 @@ class TestGatesWithValidation:
         assert old_way.not_evaluated == (DECAY, WFO)
         assert not old_way.fully_evaluated
         assert check(old_way, DECAY).verdict is GateVerdict.NOT_EVALUATED
-        assert old_way.overall is GateVerdict.PASS and old_way.publishable
+        assert old_way.overall is GateVerdict.PASS and not old_way.publishable
 
     def test_all_pass_is_fully_evaluated_and_publishable(self, calendar: SessionCalendar) -> None:
         report = gates_for(calendar, validation())

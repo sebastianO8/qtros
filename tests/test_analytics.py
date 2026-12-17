@@ -393,7 +393,7 @@ class TestGates:
                 {"tier": "STANDARD", "min_trades": 400}
             ),
         )
-        assert report.overall is GateVerdict.PASS and report.publishable
+        assert report.overall is GateVerdict.PASS and not report.publishable
         assert report.not_evaluated == ("oos_sharpe_decay_max_pct", "wfo_min_profit_factor")
 
     def test_watermark_blocks_publication(self, calendar: SessionCalendar) -> None:
