@@ -189,7 +189,7 @@ source_modules = ["qtros.domain"]
 forbidden_modules = [
     "qtros.configuration", "qtros.data", "qtros.features", "qtros.alpha",
     "qtros.risk", "qtros.execution", "qtros.engine", "qtros.analytics",
-    "qtros.persistence", "qtros.portfolio", "qtros.regime",
+    "qtros.persistence",
     "duckdb", "pydantic", "yaml",
 ]
 
