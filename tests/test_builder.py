@@ -15,9 +15,10 @@ from typing import TYPE_CHECKING, NamedTuple
 
 import polars as pl
 import pytest
+import yaml
 
 from qtros.configuration import ConfigLoader, ResolvedBacktestConfig, strategy_registry
-from qtros.domain.enums import Timeframe
+from qtros.domain.enums import CommissionModel, Timeframe
 from qtros.domain.errors import ConfigurationError
 from qtros.engine.builder import (
     RunComponents,
@@ -43,12 +44,33 @@ class ScoredRun(NamedTuple):
     report: PerformanceReport
 
 
+def with_test_costs(resolved: ResolvedBacktestConfig) -> ResolvedBacktestConfig:
+    """Pin the trading costs, so tests that quote exact money do not move with ``config/``.
+
+    The committed costs are meant to be edited: the owner replaces them with a real
+    broker's figures. These are the values the quoted amounts were computed with.
+    """
+    return resolved.model_copy(
+        update={
+            "instrument": resolved.instrument.model_copy(
+                update={"typical_spread_ticks": Decimal("1.8")}
+            ),
+            "friction": resolved.friction.model_copy(
+                update={
+                    "commission_model": CommissionModel.PER_LOT,
+                    "commission_value": Decimal("6"),
+                }
+            ),
+        }
+    )
+
+
 def scored_run(scored_at: datetime) -> ScoredRun:
-    """Load phase1_mvp, run it on synthetic bars, and score it."""
+    """Load phase1_mvp at fixed test costs, run it on synthetic bars, and score it."""
     import qtros.alpha.strategies.vwap_pullback  # noqa: F401
     from qtros.analytics import analyze
 
-    resolved = ConfigLoader(CONFIG_ROOT).load_backtest("phase1_mvp")
+    resolved = with_test_costs(ConfigLoader(CONFIG_ROOT).load_backtest("phase1_mvp"))
     components, result = run_from_config(resolved, synthetic_bars())
     return ScoredRun(
         resolved,
@@ -113,6 +135,23 @@ class TestConfigTree:
     def test_hashes_are_stable_across_loads(self, resolved: ResolvedBacktestConfig) -> None:
         again = ConfigLoader(CONFIG_ROOT).load_backtest("phase1_mvp")
         assert again.hashes() == resolved.hashes()
+
+
+class TestCommittedCosts:
+    @pytest.mark.parametrize(
+        "path", sorted((CONFIG_ROOT / "instruments").glob("*.yaml")), ids=lambda p: p.stem
+    )
+    def test_yen_pair_spreads_are_in_ticks_not_pips(self, path: Path) -> None:
+        """A yen pair's pip is 10 ticks; a retail spread under half a pip is a units slip.
+
+        Until 2026-12-17 AUD/JPY was configured at 1.8 ticks, which understated costs
+        about tenfold and made every result look better than it was.
+        """
+        raw = yaml.safe_load(path.read_text(encoding="utf-8"))
+        if raw["quote_currency"] != "JPY":
+            pytest.skip("not a yen pair")
+        pips = Decimal(raw["typical_spread_ticks"]) * Decimal(raw["tick_size"]) / Decimal("0.01")
+        assert Decimal("0.5") <= pips <= Decimal("10")
 
 
 class TestBuilder:

@@ -9,8 +9,13 @@ tick_size: "0.001"
 contract_size: "100000"
 min_lot: "0.01"
 lot_step: "0.01"
-typical_spread_ticks: "1.8"
-commission_per_lot: "6"
+# 15 ticks = 1.5 pips, a typical all-in retail spread. One pip is 10 ticks here. Until
+# 2026-12-17 this was "1.8" (0.18 pips), a units mix-up that made costs about ten times too
+# low. Replace it with your own broker's figure once you have chosen one.
+typical_spread_ticks: "15"
+# In yen per lot. Zero because the spread above already includes the broker's fee. The
+# friction config's commission replaces this value in every run.
+commission_per_lot: "0"
 calendar_id: fx_sunday_open
 rollover_time_local: "17:00:00"
 rollover_tz: America/New_York

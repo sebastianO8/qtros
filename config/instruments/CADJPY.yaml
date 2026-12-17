@@ -9,8 +9,11 @@ tick_size: "0.001"
 contract_size: "100000"
 min_lot: "0.01"
 lot_step: "0.01"
-typical_spread_ticks: "2.2"
-commission_per_lot: "6"
+# 22 ticks = 2.2 pips. Until 2026-12-17 this was "2.2" (0.22 pips), the same units mix-up as
+# AUDJPY. Not checked against a broker; do that before using this pair.
+typical_spread_ticks: "22"
+# In yen per lot. Zero because the spread above already includes the broker's fee.
+commission_per_lot: "0"
 calendar_id: fx_sunday_open
 rollover_time_local: "17:00:00"
 rollover_tz: America/New_York
