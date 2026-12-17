@@ -13,7 +13,7 @@ runs, and start a new strategy.
 | 5 | `qtros new-strategy`: working starter strategy | done |
 | 6 | Beginner error messages | done |
 | 7 | Investigations: exposure cap, partial exit and breakeven, older data | done: [`docs/proposals/usability_phase_findings.md`](../proposals/usability_phase_findings.md) |
-| 8 | Follow the README from a fresh copy | last |
+| 8 | Follow the README from a fresh copy | done 2026-12-16; problems found were fixed |
 
 ## On hold for the PI
 

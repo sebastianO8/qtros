@@ -131,8 +131,9 @@ Search the new files for `EDIT HERE`. In this order:
    - In the copy, set `date_range` to end on `2025-01-01` and delete the whole `validation:`
      section.
    - Run it with `qtros run my_first_idea_dev --allow-gaps`. The vendor's 2023–2024 files are
-     missing 6.4% of their prices, and QTROS normally stops above 5%. `--allow-gaps` continues and
-     marks the run as not publishable, which is fine while you are still working on the idea.
+     missing 6.4% of their prices, and QTROS normally stops above 5%. `--allow-gaps` continues
+     anyway. The summary will start with `UNTRUSTED` because of those gaps. That is acceptable
+     while you are still working on the idea, but the result is not evidence.
 
    When the idea is finished, run `qtros run my_first_idea` once. The summary will still say the
    half-year windows from 2023 and 2024 are not a fresh test. What matters is that `out_of_sample`

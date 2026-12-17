@@ -390,10 +390,13 @@ def new_strategy(
     ] = Path(),
 ) -> None:
     """Create a small working example strategy, its configs and tests, to edit into your own."""
-    from qtros.scaffold import TEACHING_NOTICE, create_strategy
+    from qtros.scaffold import TEACHING_NOTICE, ScaffoldError, create_strategy
 
     try:
         result = create_strategy(name, project_root)
+    except ScaffoldError as exc:  # its message already says what to do
+        typer.secho(f"error: {exc}", err=True, fg=typer.colors.RED)
+        raise typer.Exit(code=1) from exc
     except QtrosError as exc:
         _fail(exc)
         return

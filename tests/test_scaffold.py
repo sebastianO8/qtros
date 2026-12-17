@@ -393,3 +393,10 @@ def test_templates_ship_inside_the_package() -> None:
     assert sorted(p.name for p in on_disk.iterdir() if p.suffix == ".tmpl") == sorted(
         f"{stem}.tmpl" for stem in TEMPLATES
     )
+
+
+def test_a_bad_name_gets_its_own_fix_and_no_unrelated_advice() -> None:
+    outcome = CliRunner().invoke(app, ["new-strategy", "My Idea"])
+    assert outcome.exit_code == 1
+    assert "Try: qtros new-strategy my_idea" in outcome.output
+    assert "qtros check" not in outcome.output

@@ -133,7 +133,7 @@ this section, this section is current.
 
 | Check | Result |
 |---|---|
-| The seven-check gate (directive A1) | All exit 0; 617 tests pass |
+| The seven-check gate (directive A1) | All exit 0; 618 tests pass |
 | GitHub Actions | Runs the same seven checks on every push to `main`; first run passed on `098e6c6` |
 
 Built since 2026-10-03: `uv.lock`; HistData AUD/JPY 2023-2025 ingest; first real-data runs;
