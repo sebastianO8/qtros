@@ -9,3 +9,5 @@ __pycache__/
 .ruff_cache/
 results/
 data_lake/
+.import_linter_cache/
+.claude/worktrees/
