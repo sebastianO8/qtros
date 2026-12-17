@@ -290,6 +290,35 @@ class TestWarnings:
         text = warning_text(compare(root, "aaaa1111", "bbbb2222"))
         assert "Designed on these dates: the tested dates of B" in text
 
+    def test_overlap_also_covers_a_run_that_never_recorded_its_design_dates(
+        self, root: Path
+    ) -> None:
+        def declare(cfg: dict[str, Any]) -> None:
+            cfg["strategy"]["development_period"] = {"start": "2023-01-01", "end": "2024-01-01"}
+
+        make_run(root, "aaaa1111")
+        make_run(root, "bbbb2222", config=declare)
+        make_run(root, "cccc3333", strategy="other")
+        text = warning_text(compare(root, "aaaa1111", "bbbb2222", "cccc3333"))
+        assert "A tested the same strategy without recording those dates" in text
+
+    def test_trades_below_the_strategys_own_minimum_are_noted(self, root: Path) -> None:
+        def floor(cfg: dict[str, Any]) -> None:
+            cfg["strategy"]["significance"] = {"min_trades": 400}
+
+        make_run(root, "aaaa1111", trades=212, config=floor)
+        make_run(root, "bbbb2222", trades=450, config=floor)
+        notes = "\n".join(compare(root, "aaaa1111", "bbbb2222").notes)
+        assert "Too few trades to judge: A made 212 of the 400 trades" in notes
+        assert "B made" not in notes
+
+    def test_pass_is_not_described_as_proven(self, root: Path) -> None:
+        make_run(root, "aaaa1111")
+        make_run(root, "bbbb2222")
+        text = " ".join(render_comparison(compare(root, "aaaa1111", "bbbb2222")).split())
+        assert "every check that was run passed" in text
+        assert "not proven" in text
+
     def test_no_overlap_when_dates_are_outside(self, root: Path) -> None:
         def declare(cfg: dict[str, Any]) -> None:
             cfg["strategy"]["development_period"] = {"start": "2020-01-01", "end": "2021-01-01"}

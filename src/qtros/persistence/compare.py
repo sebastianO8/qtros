@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import json
 import textwrap
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
@@ -44,7 +44,8 @@ _EXPECTED_TO_DIFFER: Final = ("backtest.run_label",)
 _VERDICT_NOTES: Final[Mapping[str, str]] = {
     "INSUFFICIENT_SAMPLE": "too few trades (or too little data) to judge the result",
     "FAIL": "at least one check failed",
-    "PASS": "every check passed",
+    "PASS": "every check that was run passed. Look at the two fair-testing rows (OOS and "
+    "walk-forward): if they were not run, the result is not proven",
 }
 
 
@@ -671,15 +672,59 @@ def _warn_trust(runs: Sequence[RunSummary]) -> list[str]:
     return out
 
 
+def _with_shared_design_dates(runs: Sequence[RunSummary]) -> tuple[RunSummary, ...]:
+    """Give runs that lack design dates the ones another run of the same strategy declares.
+
+    An older run of the same strategy version may predate the declaration. Leaving it
+    unflagged would make it look like a fairer test than the newer run, which it is not.
+    """
+    declared = {
+        (r.strategy_id, r.strategy_version): (r.development_start, r.development_end)
+        for r in runs
+        if r.development_start and r.development_end
+    }
+    out = []
+    for run in runs:
+        dates = declared.get((run.strategy_id, run.strategy_version))
+        if run.development_start is None and dates is not None:
+            out.append(replace(run, development_start=dates[0], development_end=dates[1]))
+        else:
+            out.append(run)
+    return tuple(out)
+
+
+def _sample_notes(runs: Sequence[RunSummary]) -> list[str]:
+    """Return a note naming runs with fewer trades than their own rules require."""
+    short = []
+    for i, run in enumerate(runs):
+        floor = (run.settings or {}).get("strategy.significance.min_trades", "")
+        if run.trade_count is not None and floor.isdigit() and run.trade_count < int(floor):
+            short.append(f"{_letters(runs)[i]} made {run.trade_count} of the {floor} trades")
+    if not short:
+        return []
+    return [
+        f"Too few trades to judge: {'; '.join(short)} its own rules require. "
+        "Neither a good nor a bad result from it settles anything yet."
+    ]
+
+
 def _warn_overlap(runs: Sequence[RunSummary]) -> list[str]:
     hit = [i for i, r in enumerate(runs) if _overlaps(r)]
     if not hit:
         return []
-    return [
+    shared = _with_shared_design_dates(runs)
+    silent = [i for i, r in enumerate(shared) if i not in hit and _overlaps(r)]
+    text = (
         f"Designed on these dates: the tested dates of {_names(runs, hit)} overlap the dates the "
         "strategy's rules were designed on. The rules were shaped to fit that period, so a good "
         "result there is not a fair test and a weak one is a bad sign."
-    ]
+    )
+    if silent:
+        text += (
+            f" {_names(runs, silent)} tested the same strategy without recording those dates, so "
+            "the same applies there."
+        )
+    return [text]
 
 
 def _warn_other_settings(runs: Sequence[RunSummary]) -> tuple[list[str], list[str]]:
@@ -812,6 +857,7 @@ def compare_runs(runs: Sequence[RunSummary]) -> Comparison:
     other_warnings, other_notes = _warn_other_settings(runs)
     warnings += other_warnings
     notes += other_notes
+    notes += _sample_notes(runs)
 
     for run in runs:
         if run.settings is None:
@@ -829,9 +875,9 @@ def compare_runs(runs: Sequence[RunSummary]) -> Comparison:
     distinct_strategies = len({(r.strategy_id, r.strategy_version) for r in runs}) > 1
     if len(warnings) >= 2:
         verdict = (
-            f"These runs differ in {len(warnings)} ways that matter. Do not rank them against "
-            "each other: a difference in results could come from any of those, not from "
-            "the strategies themselves."
+            f"There are {len(warnings)} warnings above. Do not rank them against each "
+            "other: a difference in results could come from any of those, not from the "
+            "strategies themselves."
         )
     elif warnings:
         verdict = "Read the warning above before drawing any conclusion from the numbers."

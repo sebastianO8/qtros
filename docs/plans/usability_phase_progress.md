@@ -7,9 +7,9 @@ runs, and start a new strategy.
 | # | Piece | State |
 |---|---|---|
 | 1 | README, master plan, getting-started guide, glossary | in progress |
-| 2 | `qtros check`: setup check with fixes | in progress |
+| 2 | `qtros check`: setup check with fixes | done |
 | 3 | Plain-language summary at the top of every result | in progress |
-| 4 | `qtros compare`: runs side by side, with fairness warnings | in progress |
+| 4 | `qtros compare`: runs side by side, with fairness warnings | done |
 | 5 | `qtros new-strategy`: working starter strategy | in progress |
 | 6 | Beginner error messages | after 2-5 are merged |
 | 7 | Investigations: exposure cap, partial exit and breakeven, older data | done: [`docs/proposals/usability_phase_findings.md`](../proposals/usability_phase_findings.md) |
