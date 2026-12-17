@@ -354,3 +354,19 @@ class TestUnknownErrors:
         assert lines[0] == "error: something odd [code=7]"
         assert lines[1] == "what to do: Run `qtros check` to look for setup problems."
         assert len(lines) == 2
+
+
+class TestRepeatedRun:
+    def test_second_run_on_the_same_day_points_at_the_first(self, project: Path) -> None:
+        bars = project / "bars.duckdb"
+        populate(bars, synthetic_bars())
+        edit_backtest(project, "again", "end: 2024-12-31", "end: 2024-12-30")
+        command = ("run", "again", "--warehouse", str(bars), "--allow-gaps")
+        assert runner.invoke(app, [*command]).exit_code == 0
+        (saved,) = (project / "results").iterdir()
+        out = fail(*command)
+        assert_shape(out)
+        assert "already run and saved today" in out and saved.name in out
+        assert "--no-write" in out and "version number" in out
+        assert len(list((project / "results").iterdir())) == 1
+        assert runner.invoke(app, [*command, "--no-write"]).exit_code == 0

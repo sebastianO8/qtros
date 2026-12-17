@@ -42,6 +42,7 @@ from qtros.domain.errors import (
     UsageError,
     WarehouseOpenError,
 )
+from qtros.persistence.writer import RunExistsError
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Mapping, Sequence
@@ -620,6 +621,24 @@ def _registry_refused(exc: RegistryRefusedError, _ctx: GuidanceContext) -> Expla
     )
 
 
+def _run_exists(exc: RunExistsError, _ctx: GuidanceContext) -> Explanation:
+    """Point at the saved result of an identical run."""
+    directory = _text(exc, "directory")
+    return Explanation(
+        f"This exact test was already run and saved today, in {directory}. Saved results are "
+        "never overwritten.",
+        (
+            f"To see the result, open {directory}/summary.txt or {directory}/report.html.",
+            "To run it again without saving, add `--no-write` to the same command.",
+            "If you changed the strategy's .py file since then, raise its version number in "
+            "that file, its config/strategies file and the backtest file. Then the new result "
+            "is saved separately.",
+            "To replace the saved result (for example, it was UNTRUSTED because your work was "
+            f"not saved in git), delete the folder {directory} yourself, then run again.",
+        ),
+    )
+
+
 _Handler = Callable[..., "Explanation | None"]
 
 # Order matters: subclasses before their parents.
@@ -639,6 +658,7 @@ _HANDLERS: Final[tuple[tuple[type[QtrosError], _Handler], ...]] = (
     (SourceFormatError, _wrong_format),
     (SourceParseError, _wrong_format),
     (RegistryRefusedError, _registry_refused),
+    (RunExistsError, _run_exists),
 )
 
 

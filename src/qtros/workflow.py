@@ -45,7 +45,7 @@ from qtros.engine.backtester import ReconciliationFailedError
 from qtros.engine.builder import RunComponents, build_run, compute_features, run_from_config
 from qtros.engine.segments import run_segments
 from qtros.persistence.serialize import to_jsonable
-from qtros.persistence.writer import RunWriter, WrittenRun, git_state, run_id_for
+from qtros.persistence.writer import RunExistsError, RunWriter, WrittenRun, git_state, run_id_for
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -382,8 +382,20 @@ def execute(
 
     Returns:
         The outcome.
+
+    Raises:
+        RunExistsError: If this exact run was already saved today. Checked before the work
+            starts, so a repeat does not cost a full run first.
     """
     run_at = run_at_utc or datetime.now(UTC)
+    if write:
+        planned = run_id_for(resolved.strategy.experiment_id, resolved.hashes(), run_at)
+        if (results_root / planned).exists():
+            raise RunExistsError(
+                "run directory already exists; run artifacts are immutable",
+                run_id=str(planned),
+                directory=str(results_root / planned),
+            )
     calendar = resolved.calendar.to_calendar(
         rollover_time_local=resolved.instrument.rollover_time_local,
         rollover_tz=resolved.instrument.rollover_tz,

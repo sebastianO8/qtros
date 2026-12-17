@@ -69,6 +69,13 @@ class PersistenceError(QtrosError):
     """A run artifact could not be written."""
 
 
+class RunExistsError(PersistenceError):
+    """The same configuration was already run and saved today.
+
+    Context: ``run_id``, ``directory``.
+    """
+
+
 class _HasWatermarks(Protocol):
     @property
     def watermarks(self) -> tuple[str, ...]:
@@ -242,14 +249,14 @@ class RunWriter:
             Where the run landed.
 
         Raises:
-            PersistenceError: If the run directory already exists.
+            RunExistsError: If the run directory already exists.
         """
         run_at = run_at_utc or datetime.now(UTC)
         resolved = components.resolved
         run_id = run_id_for(resolved.strategy.experiment_id, components.hashes, run_at)
         directory = self._root / run_id
         if directory.exists():
-            raise PersistenceError(
+            raise RunExistsError(
                 "run directory already exists; run artifacts are immutable",
                 run_id=str(run_id),
                 directory=str(directory),

@@ -143,8 +143,9 @@ Search the new files for `EDIT HERE`. In this order:
    it. The agent should follow [`CLAUDE.md`](../CLAUDE.md).
 5. **The tests.** When the rule or its numbers change, update the test file to match.
 
-When you change a rule you have already tested, raise the version number in both the `.py` file and
-the strategy file, so old and new results don't get mixed up.
+When you change a rule you have already tested, raise the version number in the `.py` file, the
+strategy file and the backtest file, so old and new results don't get mixed up. QTROS won't save
+the same test twice in one day, and it can't tell that only the `.py` file changed.
 
 ## Save your work
 
