@@ -24,6 +24,7 @@ gate, the fair tests included, passed. A single-period run never reads as proven
 
 from __future__ import annotations
 
+import re
 import textwrap
 from dataclasses import dataclass
 from datetime import timedelta
@@ -55,6 +56,8 @@ SUMMARY_FILENAME: Final[str] = "summary.txt"
 
 TEXT_WIDTH: Final[int] = 100
 """Columns the plain-text version is wrapped to."""
+
+_NO_BREAK: Final[str] = "\u00a0"
 
 HUNDRED: Final[Decimal] = Decimal("100")
 ONE_DAY: Final[timedelta] = timedelta(days=1)
@@ -828,15 +831,17 @@ def plain_summary(
 
 
 def _wrapped(text: str, first: str, rest: str) -> str:
-    """Wrap to a normal terminal's width without splitting commands or paths."""
-    return textwrap.fill(
-        text,
+    """Wrap to a normal terminal's width, keeping a `command` in backticks on one line."""
+    held = re.sub(r"`[^`]*`", lambda m: m.group().replace(" ", _NO_BREAK), text)
+    wrapped = textwrap.fill(
+        held,
         width=TEXT_WIDTH,
         initial_indent=first,
         subsequent_indent=rest,
         break_long_words=False,
         break_on_hyphens=False,
     )
+    return wrapped.replace(_NO_BREAK, " ")
 
 
 def render_plain_text(summary: PlainSummary) -> str:

@@ -8,7 +8,7 @@ runs, and start a new strategy.
 |---|---|---|
 | 1 | README, master plan, getting-started guide, glossary | in progress |
 | 2 | `qtros check`: setup check with fixes | done |
-| 3 | Plain-language summary at the top of every result | in progress |
+| 3 | Plain-language summary at the top of every result | done |
 | 4 | `qtros compare`: runs side by side, with fairness warnings | done |
 | 5 | `qtros new-strategy`: working starter strategy | in progress |
 | 6 | Beginner error messages | after 2-5 are merged |

@@ -21,6 +21,7 @@ from qtros.analytics.gates import GateCheck, GateReport
 from qtros.analytics.metrics import trade_statistics
 from qtros.analytics.plain import (
     SUMMARY_FILENAME,
+    PlainSection,
     PlainSummary,
     plain_summary,
     render_plain_text,
@@ -441,3 +442,28 @@ class TestWorkflow:
             assert prefix in out
         (run_dir,) = list((tmp_path / "results").iterdir())
         assert (run_dir / SUMMARY_FILENAME).read_text("utf-8") in out
+
+
+def test_plain_text_is_wrapped_but_never_splits_a_command() -> None:
+    command = "`qtros run histdata_audjpy_sweep_validation_2023_2025`"
+    blank = PlainSection("T?", "", ())
+    long_line = "Commit your code changes first (git add, then git commit), then run it: " + command
+    text = render_plain_text(
+        PlainSummary(
+            headline="H",
+            tested=blank,
+            money=blank,
+            numbers=blank,
+            evidence=blank,
+            gates=PlainSection("Why it passed or failed", "Failed", ()),
+            next_steps=PlainSection("What to do next", "", (long_line, "word " * 60)),
+            numbers_sound=True,
+            is_evidence=False,
+            validated=False,
+            code_dirty=False,
+            tone="warn",
+        )
+    )
+    assert command in text
+    assert "Why it passed or failed: Failed" in text
+    assert max(len(line) for line in text.splitlines()) <= 100
