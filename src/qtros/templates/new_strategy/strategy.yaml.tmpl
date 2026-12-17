@@ -1,0 +1,54 @@
+# Strategy settings for ${strategy_id} 0.1.0, made by `qtros new-strategy` on ${created_date}.
+#
+# TEACHING EXAMPLE. This is a starting point to edit, NOT a strategy expected to make money.
+# Nobody has checked whether the example rule has an edge; it very likely does not.
+#
+# The rule itself is in src/qtros/alpha/strategies/${strategy_id}.py.
+# The indicators it reads are made by config/features/${feature_set_id}.yaml.
+schema_version: 1
+strategy_id: ${strategy_id}
+# Raise this (here AND in the @register_strategy line of the .py file) whenever you change
+# the rule in a way that changes trades, so old and new results are never mixed up.
+strategy_version: "0.1.0"
+experiment_id: ${experiment_id}
+# EDIT HERE: say, in your own words, WHY your idea should work. A backtest refuses to start
+# without a reason of at least a sentence. Write it before you look at results.
+mechanism_hypothesis: >-
+  TEACHING EXAMPLE, not a researched idea. When AUD/JPY moves unusually far from its
+  50-bar average (a z-score beyond 2), the move is assumed to partly snap back. Replace
+  this with your own reason for why your rule should make money.
+supported_timeframes: [M5]
+parameters:
+  # Column names of the sealed features this strategy reads. They must match the
+  # output_column names in config/features/${feature_set_id}.yaml.
+  zscore_column: close_zscore_50
+  atr_column: atr_14
+  # EDIT HERE: the numbers of the rule. Numbers with a decimal point go in quotes ("1.5").
+  entry_z: "2"
+  stop_atr: "1.5"
+  target_atr: "1.5"
+# The trade count a result must reach before its statistics are taken seriously. Leave it.
+significance:
+  tier: STANDARD
+  min_trades: 400
+declared_at_utc: "${declared_at_utc}"
+# development_period: the dates you have LOOKED AT while making up or tuning this idea.
+#
+# Why it matters: a test only tells you something new on dates you have not seen. If you
+# tuned the rule while watching 2025's results, then 2025 is no longer a fair test, even
+# though the run calls it "out-of-sample". QTROS compares these dates with the
+# out-of-sample and walk-forward segments and stamps a warning on any run where they
+# overlap, so a run can never look like a fresh test when it is not.
+#
+# The default is ALL of your data (2023 to 2025), because once you start editing and
+# re-running this strategy you will have seen all of it. With this default every run is
+# stamped "overlaps the development period": honest, but not a fresh test.
+#
+# To get a real out-of-sample test, decide NOW, before your first run, to set some dates
+# aside and never look at them while tuning. For example, to keep 2025 unseen, set
+# end: 2025-01-01 and only ever look at 2023-2024 results until the idea is finished.
+# Changing these dates later changes the run's fingerprint (its run hash), so the change
+# is visible in every result.
+development_period:
+  start: 2023-01-01
+  end: 2026-01-01

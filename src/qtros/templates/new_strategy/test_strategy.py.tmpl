@@ -1,0 +1,157 @@
+"""Tests for ${strategy_id}, made by ``qtros new-strategy``. TEACHING EXAMPLE.
+
+These tests describe the example rule. When you change the rule, change these tests to
+describe your rule: each one builds a single bar by hand, so the expected answer can be
+worked out on paper. Run them with:
+
+    python -m pytest -q tests/test_${strategy_id}.py
+"""
+
+from __future__ import annotations
+
+from datetime import UTC, datetime, timedelta
+from decimal import Decimal
+from typing import TYPE_CHECKING
+
+import pytest
+
+from qtros.alpha.strategies.${strategy_id} import (
+    MECHANISM_TAG,
+    ${class_name},
+)
+from qtros.configuration import ConfigLoader, strategy_registry
+from qtros.domain.enums import Direction
+from qtros.domain.execution import PositionState
+from qtros.domain.identifiers import InstrumentId, TradeId
+from qtros.domain.market import BarData
+from qtros.domain.signals import BarContext, FeatureRow, PortfolioView, SessionInfo, StrategyState
+from qtros.engine.builder import run_from_config
+from tests.test_builder import CONFIG_ROOT, synthetic_bars
+
+if TYPE_CHECKING:
+    from qtros.alpha.base import ParameterValue
+    from qtros.domain.instrument import InstrumentSpec
+
+BACKTEST_ID = "${backtest_id}"
+TS = datetime(2024, 1, 10, 12, 0, tzinfo=UTC)
+FIVE_MINUTES = timedelta(minutes=5)
+
+# The same numbers as the strategy file, written out so each test can be checked by hand:
+# config/strategies/${strategy_file}.yaml
+PARAMS: dict[str, ParameterValue] = {
+    "zscore_column": "z",
+    "atr_column": "atr",
+    "entry_z": "2",
+    "stop_atr": "1.5",
+    "target_atr": "1.5",
+}
+
+
+def context(
+    instrument: InstrumentSpec,
+    *,
+    close: str = "95.000",
+    zscore: float | None = 0.0,
+    atr: float | None = 0.05,
+    position: PositionState | None = None,
+) -> BarContext:
+    """Build one bar, with features as of the previous bar (the T-1 rule)."""
+    price = Decimal(close)
+    cash = Decimal("100000")
+    return BarContext(
+        bar=BarData(ts_utc=TS, open=price, high=price, low=price, close=price),
+        features=FeatureRow(as_of_ts_utc=TS - FIVE_MINUTES, values={"z": zscore, "atr": atr}),
+        instrument=instrument,
+        portfolio=PortfolioView(
+            cash=cash,
+            closed_equity=cash,
+            mtm_equity=cash,
+            open_position=position,
+            realized_pnl_to_date=Decimal("0"),
+            trade_count_to_date=0,
+        ),
+        session=SessionInfo(
+            session_index=0, bar_index_in_session=0, is_session_open=False, is_session_close=False
+        ),
+        bar_index=100,
+    )
+
+
+@pytest.fixture
+def strategy() -> ${class_name}:
+    return ${class_name}(PARAMS)
+
+
+def test_buys_when_price_is_unusually_low(
+    strategy: ${class_name},
+    instrument: InstrumentSpec,
+) -> None:
+    # z-score -2.5 is below -2: buy. ATR 0.05 x 1.5 = 0.075, so the stop is
+    # 95.000 - 0.075 = 94.925 and the target 95.000 + 0.075 = 95.075.
+    (intent,) = strategy.evaluate(context(instrument, zscore=-2.5), StrategyState()).intents
+    assert intent.direction is Direction.LONG
+    assert intent.stop_loss == Decimal("94.925")
+    assert intent.take_profit == Decimal("95.075")
+    assert intent.mechanism_tag == MECHANISM_TAG
+
+
+def test_sells_when_price_is_unusually_high(
+    strategy: ${class_name},
+    instrument: InstrumentSpec,
+) -> None:
+    (intent,) = strategy.evaluate(context(instrument, zscore=2.5), StrategyState()).intents
+    assert intent.direction is Direction.SHORT
+    assert intent.stop_loss == Decimal("95.075")
+    assert intent.take_profit == Decimal("94.925")
+
+
+@pytest.mark.parametrize(
+    ("label", "zscore", "atr"),
+    [
+        ("price is not unusual", 1.9, 0.05),
+        ("z-score still warming up", None, 0.05),
+        ("ATR still warming up", -2.5, None),
+    ],
+)
+def test_does_nothing_when(
+    strategy: ${class_name},
+    instrument: InstrumentSpec,
+    label: str,
+    zscore: float | None,
+    atr: float | None,
+) -> None:
+    decision = strategy.evaluate(context(instrument, zscore=zscore, atr=atr), StrategyState())
+    assert not decision.has_intents, label
+
+
+def test_one_trade_at_a_time(
+    strategy: ${class_name},
+    instrument: InstrumentSpec,
+) -> None:
+    open_trade = PositionState(
+        trade_id=TradeId("t-1"),
+        instrument_id=InstrumentId("AUDJPY"),
+        direction=Direction.LONG,
+        quantity=Decimal("0.10"),
+        avg_entry_price=Decimal("95.000"),
+        opened_at_utc=TS - FIVE_MINUTES,
+    )
+    ctx = context(instrument, zscore=-2.5, position=open_trade)
+    assert not strategy.evaluate(ctx, StrategyState()).has_intents
+
+
+def test_config_loads_and_names_this_strategy() -> None:
+    resolved = ConfigLoader(CONFIG_ROOT).load_backtest(BACKTEST_ID)
+    ref = resolved.backtest.strategy_ref
+    assert (ref.strategy_id, ref.strategy_version) in strategy_registry
+    assert resolved.backtest.validation is not None, "fair testing is on by default"
+    assert resolved.strategy.development_period is not None
+
+
+def test_runs_end_to_end_on_made_up_prices() -> None:
+    # Made-up bars, not market data: this only proves the pieces fit together, including
+    # the look-ahead audit of every feature. It says nothing about profit.
+    resolved = ConfigLoader(CONFIG_ROOT).load_backtest(BACKTEST_ID)
+    _, result = run_from_config(resolved, synthetic_bars())
+    assert result.bars_processed > 0
+    assert result.reconciliation.passed

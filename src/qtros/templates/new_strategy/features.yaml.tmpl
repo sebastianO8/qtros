@@ -1,0 +1,31 @@
+# Feature set for ${strategy_id}, made by `qtros new-strategy`. TEACHING EXAMPLE.
+#
+# A feature is an indicator column (an average, a range, a z-score) computed from the bars
+# before the strategy runs. Each line below names a built-in transform; every transform is
+# audited for look-ahead, and the strategy may read only columns made here (rule DIR-001).
+#
+# EDIT HERE to give your strategy new indicators: add a transform, give it an
+# output_column, then add that column to the strategy's parameters and required_features.
+# Built-in transforms: true_range, atr, adx, rolling_zscore, session_range, anchored_vwap.
+# Your data (HistData AUD/JPY) has no volume, so anchored_vwap will not work on it.
+schema_version: 1
+feature_set_id: ${feature_set_id}
+transforms:
+  # True range: the size of each bar including any gap from the previous close.
+  - transform: true_range
+  # ATR: the average true range of the last 14 bars, the size of a "typical" bar.
+  - transform: atr
+    parameters:
+      period: 14
+      method: SMA
+      output_column: atr_14
+  # Z-score of the close over the last 50 bars: how unusual the latest price is.
+  - transform: rolling_zscore
+    parameters:
+      source_column: close
+      window: 50
+      output_column: close_zscore_50
+# DEFER_TO_ENGINE means the engine shifts every feature by one bar (the T-1 rule).
+lag_policy: DEFER_TO_ENGINE
+audit_probe_count: 25
+audit_seed: 0

@@ -345,6 +345,38 @@ def compare(
         _fail(exc)
 
 
+@app.command("new-strategy")
+def new_strategy(
+    name: Annotated[str, typer.Argument(help="snake_case name, e.g. my_idea.")],
+    project_root: Annotated[
+        Path, typer.Option("--project-root", help="QTROS folder (default: current folder).")
+    ] = Path(),
+) -> None:
+    """Create a small working example strategy, its configs and tests, to edit into your own."""
+    from qtros.scaffold import TEACHING_NOTICE, create_strategy
+
+    try:
+        result = create_strategy(name, project_root)
+    except QtrosError as exc:
+        _fail(exc)
+        return
+    typer.echo(f"Created strategy '{result.name}'.")
+    typer.secho(TEACHING_NOTICE, fg=typer.colors.YELLOW)
+    typer.echo("")
+    width = max(len(f.path.as_posix()) for f in result.files)
+    for item in result.files:
+        typer.echo(f"  {item.action:<8} {item.path.as_posix():<{width}}  {item.purpose}")
+    typer.echo("")
+    typer.echo("Next:")
+    labels = (
+        "check the configs fit together",
+        "run the example's tests",
+        "backtest it on your AUD/JPY data",
+    )
+    for number, (command, label) in enumerate(zip(result.next_commands, labels, strict=True), 1):
+        typer.echo(f"  {number}. {command:<44} {label}")
+
+
 def main() -> None:
     """Console-script entry point."""
     app()

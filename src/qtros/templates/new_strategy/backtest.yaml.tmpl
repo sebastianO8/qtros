@@ -1,0 +1,57 @@
+# Backtest for ${strategy_id} on HistData AUD/JPY five-minute bars, 2023-2025, made by
+# `qtros new-strategy`. TEACHING EXAMPLE: not a strategy expected to make money.
+#
+# Run it with:  qtros run ${backtest_id}
+#
+# Fair testing is on by default. The `validation` block below splits the data:
+#   in_sample      2023-2024  the part you develop on
+#   out_of_sample  2025       the part kept back to check the idea on unseen dates
+#   walk_forward   six half-years scored one after another, to show whether results hold
+#                  up through time or come from one lucky stretch
+# Out-of-sample only means something if you did not look at those dates while tuning; see
+# development_period in config/strategies/${strategy_file}.yaml.
+schema_version: 1
+run_label: ${strategy_id}-histdata-audjpy-2023-2025
+instrument_id: AUDJPY
+source_id: histdata_audjpy_m1
+date_range:
+  start: 2023-01-01
+  end: 2026-01-01
+feature_set_id: ${feature_set_id}
+strategy_ref:
+  strategy_id: ${strategy_id}
+  strategy_version: "0.1.0"
+# research_no_halt: 1% of the account at risk per trade, and the run is not stopped by its
+# first bad stretch. The 10% drawdown pass/fail check still applies when scoring.
+risk_ref: research_no_halt
+friction_ref: retail_fx_typical
+execution:
+  timing: NEXT_BAR_OPEN
+  path_assumption: ADVERSE_FIRST
+  zero_volume_policy: REJECT_FILL
+  sub_min_lot_policy: REJECT_ORDER
+reporting_ref: constitution_v3_2
+rng_seed: 0
+validation:
+  in_sample:
+    start: 2023-01-01
+    end: 2025-01-01
+  out_of_sample:
+    start: 2025-01-01
+    end: 2026-01-01
+  min_segment_trades: 100
+  walk_forward:
+    windows:
+      - {start: 2023-01-01, end: 2023-07-01}
+      - {start: 2023-07-01, end: 2024-01-01}
+      - {start: 2024-01-01, end: 2024-07-01}
+      - {start: 2024-07-01, end: 2025-01-01}
+      - {start: 2025-01-01, end: 2025-07-01}
+      - {start: 2025-07-01, end: 2026-01-01}
+initial_cash: "100000"
+paths:
+  results_root: ./results
+  warehouse: ./data_lake/warehouse/qtros.duckdb
+runtime:
+  log_level: INFO
+  log_format: json

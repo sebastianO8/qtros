@@ -179,6 +179,7 @@ REQUIRED: dict[str, tuple[str, ...]] = {
         "AudJpyAsianSweep.evaluate",
         "in_window",
     ),
+    "qtros/scaffold.py": ("create_strategy", "check_name", "suggest_name", "TEACHING_NOTICE"),
 }
 
 # Source text that must appear, for changes that add no new top-level symbol.

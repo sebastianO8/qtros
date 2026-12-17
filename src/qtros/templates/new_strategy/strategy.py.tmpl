@@ -1,0 +1,137 @@
+"""${strategy_id} 0.1.0: a TEACHING EXAMPLE made by ``qtros new-strategy``.
+
+This is NOT a strategy expected to make money. Nobody has checked whether this rule has an
+edge, and on its own it very likely does not. It exists to show the shape of a working
+strategy, so you can replace the rule with your own idea and keep everything around it.
+
+The example rule, in plain words:
+
+* The "z-score" says how unusual the latest price is compared with the last 50 bars. It is
+  0 when price sits on its 50-bar average and -2 when price is two "typical moves" below
+  it.
+* When the z-score is at or below minus ``entry_z`` (price fell unusually far), buy. When
+  it is at or above plus ``entry_z`` (price rose unusually far), sell short.
+* Every trade gets a stop (the price where you admit you were wrong) and a target (the
+  price where you take the profit). Both are measured in ATR, the average true range,
+  which is the size of a typical recent bar.
+* One trade at a time. A trade ends only at its stop or its target.
+
+Two rules every strategy in QTROS must follow. The system checks both before a run:
+
+* **Only sealed features (rule DIR-001).** Indicators come from ``ctx.features``. They are
+  computed by the transforms listed in the feature set file,
+  ``config/features/${feature_set_id}.yaml``,
+  and each transform is audited for look-ahead. Do not compute your own indicators from
+  bar prices in this file; add a transform to the feature set instead.
+* **Features are one bar old (the T-1 rule).** ``ctx.features`` holds values as of the
+  previous closed bar, so a decision can never peek at the bar it reacts to. The engine
+  does this shift for you; do not shift anything yourself.
+
+The places to change are marked ``EDIT HERE``. The numbers live in the strategy file,
+``config/strategies/${strategy_file}.yaml``,
+so you can try other values without touching this file.
+"""
+
+from __future__ import annotations
+
+from decimal import Decimal
+from typing import TYPE_CHECKING, Final
+
+from qtros.alpha.base import StrategyBase, register_strategy
+from qtros.domain.enums import Direction
+from qtros.domain.orders import TradeIntent
+from qtros.domain.signals import StrategyDecision
+
+if TYPE_CHECKING:
+    from qtros.domain.signals import BarContext, StrategyState
+
+# EDIT HERE (1 of 3): a short label for WHY your idea should work. Every trade is tagged
+# with it, so results can be traced back to the reason behind them.
+MECHANISM_TAG: Final[str] = "${strategy_id}_example_zscore_reversion"
+
+
+# The name and version here must match the strategy file,
+# config/strategies/${strategy_file}.yaml.
+# When you change the rule in a way that changes trades, raise the version in both places.
+@register_strategy("${strategy_id}", "0.1.0")
+class ${class_name}(StrategyBase):
+    """Teaching example: fade an unusually large move away from the 50-bar average.
+
+    Parameters (from the strategy YAML):
+        zscore_column: Sealed z-score feature column.
+        atr_column: Sealed ATR feature column.
+        entry_z: Enter when the z-score is at least this far from zero.
+        stop_atr: Stop distance, in ATRs.
+        target_atr: Target distance, in ATRs.
+    """
+
+    @property
+    def required_features(self) -> frozenset[str]:
+        """Return every feature column this strategy reads.
+
+        EDIT HERE (2 of 3) when you use a new feature: add its column name here, so the
+        system can check before the run that a sealed transform produced it.
+        """
+        return frozenset({self.param_str("zscore_column"), self.param_str("atr_column")})
+
+    def evaluate(self, ctx: BarContext, state: StrategyState) -> StrategyDecision:
+        """Decide on one closed bar.
+
+        Args:
+            ctx: This bar, the portfolio, and the features as of the previous bar.
+            state: What the strategy remembered from the previous bar.
+
+        Returns:
+            The decision: an entry, or nothing.
+        """
+        zscore = ctx.features[self.param_str("zscore_column")]
+        atr = ctx.features[self.param_str("atr_column")]
+        diagnostics = {"zscore": zscore or 0.0, "atr": atr or 0.0}
+        do_nothing = StrategyDecision(state=state.advanced(), diagnostics=diagnostics)
+
+        # Wait while a trade is open or trading is halted, and while the indicators are
+        # still warming up (they are None for the first bars of the data).
+        if not ctx.portfolio.is_flat or ctx.portfolio.is_halted:
+            return do_nothing
+        if zscore is None or atr is None or atr <= 0:
+            return do_nothing
+
+        z = Decimal(str(zscore))
+        entry_z = self.param_decimal("entry_z")
+
+        # EDIT HERE (3 of 3): this is the rule. Replace these lines with your own idea.
+        if z <= -entry_z:
+            direction = Direction.LONG
+        elif z >= entry_z:
+            direction = Direction.SHORT
+        else:
+            return do_nothing
+
+        intent = self._entry(ctx, direction, Decimal(str(atr)))
+        return StrategyDecision(
+            state=state.advanced(last_signal_ts_utc=ctx.ts_utc),
+            intents=(intent,),
+            diagnostics=diagnostics,
+        )
+
+    def _entry(self, ctx: BarContext, direction: Direction, atr: Decimal) -> TradeIntent:
+        """Build an entry with a stop and a target measured in ATR from this bar's close.
+
+        The order fills at the next bar's open. The risk engine, not this file, decides
+        how big the trade is (1% of the account at risk to the stop).
+        """
+        sign = Decimal(direction.sign)
+        close = ctx.bar.close
+        stop = close - atr * self.param_decimal("stop_atr") * sign
+        target = close + atr * self.param_decimal("target_atr") * sign
+        instrument = ctx.instrument
+        return TradeIntent(
+            intent_id=f"{ctx.bar_index}-entry",
+            ts_utc=ctx.ts_utc,
+            instrument_id=ctx.instrument_id,
+            direction=direction,
+            stop_loss=instrument.round_price(stop, direction=direction, adverse=True),
+            take_profit=instrument.round_price(target, direction=direction.opposite, adverse=True),
+            mechanism_tag=MECHANISM_TAG,
+            rationale={"atr": float(atr)},
+        )
