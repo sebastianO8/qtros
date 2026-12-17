@@ -424,16 +424,18 @@ def render_listing(listings: Sequence[RunListing], results_root: Path) -> str:
         note = "  (damaged: cannot be read)" if item.damaged else f"  {item.strategy}, {trades}"
         lines.append(f"  {item.run_id:<{width}}{note}")
     ids = [item.run_id for item in listings if not item.damaged]
-    if len(ids) >= 2:
+    endings = [run_id.rsplit("-", 1)[-1] for run_id in ids]
+    unique = [run_id for run_id, e in zip(ids, endings, strict=True) if endings.count(e) == 1]
+    if len(unique) >= 2:
+        first, second = (run_id.rsplit("-", 1)[-1] for run_id in unique[:2])
         lines += [
             "",
             "Compare two or more by typing the last 8 characters of each id, for example:",
+            f"  qtros compare {first} {second}",
         ]
-        lines.append(f"  qtros compare {ids[0].rsplit('-', 1)[-1]} {ids[1].rsplit('-', 1)[-1]}")
-        if ids[0].rsplit("-", 1)[-1] == ids[1].rsplit("-", 1)[-1]:
-            lines.append(
-                f"  (those two share an ending, so type more: qtros compare {ids[0]} {ids[1]})"
-            )
+    elif len(ids) >= 2:
+        lines += ["", "Compare two or more by typing their full ids, for example:"]
+        lines.append(f"  qtros compare {ids[0]} {ids[1]}")
     return "\n".join(lines)
 
 

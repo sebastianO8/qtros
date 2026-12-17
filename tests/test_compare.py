@@ -174,6 +174,14 @@ class TestIdMatching:
         assert "20261214-EXP-aaaa1111" in text
         assert "qtros compare aaaa1111 bbbb2222" in text
 
+    def test_listing_example_never_uses_an_ambiguous_ending(self, root: Path) -> None:
+        make_run(root, "aaaa1111", date="20261012")
+        make_run(root, "aaaa1111", date="20261214")
+        make_run(root, "bbbb2222")
+        make_run(root, "cccc3333")
+        text = render_listing(list_runs(root), root)
+        assert "qtros compare bbbb2222 cccc3333" in text
+
     def test_listing_an_empty_tree_says_so(self, root: Path) -> None:
         assert "No saved runs" in render_listing(list_runs(root), root)
 
