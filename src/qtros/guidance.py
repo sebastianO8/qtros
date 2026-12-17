@@ -511,7 +511,8 @@ def _coverage_refused(exc: CoverageRefusedError, ctx: GuidanceContext) -> Explan
     return Explanation(
         f"The stored data is too incomplete to trust: {found}.",
         (
-            "Best fix: reload or re-download the raw data, then run `qtros ingest` again.",
+            "If some raw files are missing, add them and run `qtros ingest` again. If they are "
+            "all loaded, the gaps are in the vendor's own files.",
             f"To run anyway, add the --allow-gaps flag to the same command: "
             f"qtros run {target} --allow-gaps",
             "A run made that way is marked as not publishable (it carries a watermark), "

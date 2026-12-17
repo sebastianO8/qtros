@@ -179,6 +179,10 @@ REQUIRED: dict[str, tuple[str, ...]] = {
         "AudJpyAsianSweep.evaluate",
         "in_window",
     ),
+    "qtros/setup_check.py": ("run_setup_check",),
+    "qtros/guidance.py": ("render_error", "check_log_options"),
+    "qtros/persistence/compare.py": ("compare_runs", "render_comparison"),
+    "qtros/analytics/plain.py": ("plain_summary", "render_plain_text"),
     "qtros/scaffold.py": ("create_strategy", "check_name", "suggest_name", "TEACHING_NOTICE"),
 }
 

@@ -8,6 +8,7 @@ anything else is a bug and is allowed to traceback.
 
 from __future__ import annotations
 
+import sys
 from pathlib import Path
 from typing import TYPE_CHECKING, Annotated, Final
 
@@ -65,6 +66,23 @@ def _fail(exc: QtrosError, ctx: GuidanceContext | None = None) -> None:
     for line in render_error(exc, ctx or GuidanceContext()):
         typer.secho(line, err=True, fg=typer.colors.RED if line.startswith("error:") else None)
     raise typer.Exit(code=1)
+
+
+def _progress(message: str) -> None:
+    """Tell a person watching a terminal that work has started; say nothing to a pipe."""
+    if sys.stderr.isatty():
+        typer.echo(message, err=True)
+
+
+def _data_line(outcome: RunOutcome) -> str:
+    """Return the data-quality facts of the run's bars on one line."""
+    coverage = outcome.loaded.coverage
+    tolerance = outcome.loaded.tolerance
+    limit = f" (limit {tolerance:.1%})" if tolerance is not None else ""
+    return (
+        f"{coverage.missing_bar_fraction:.1%} of bars missing{limit}"
+        f"   {coverage.closed_market_bars} bars while the market was closed"
+    )
 
 
 def _setup_logging(level: str, log_format: str) -> None:
@@ -160,7 +178,7 @@ def run(
     repo_root: Annotated[
         Path | None, typer.Option("--repo-root", help="Git repository to stamp (default: cwd).")
     ] = None,
-    log_level: LogLevel = "INFO",
+    log_level: LogLevel = "ERROR",
     log_format: LogFormat = "console",
 ) -> None:
     """Run a backtest end to end against ingested data and write results/{run_id}/."""
@@ -172,6 +190,7 @@ def run(
 
         resolved = _load(target, config_root)
         ctx.source_id = resolved.source.source_id
+        _progress(f"Running {resolved.backtest.run_label}. This can take a minute or two.")
         outcome = execute(
             resolved,
             warehouse_path=warehouse or resolved.backtest.paths.warehouse,
@@ -200,6 +219,7 @@ def run(
         f"bars          {outcome.result.bars_processed}   fills {len(outcome.result.fills)}"
         f"   trades {report.trades.trade_count}"
     )
+    typer.echo(f"data          {_data_line(outcome)}")
     typer.echo(
         f"net_pnl       {report.trades.net_pnl}   max_dd {report.drawdown.max_drawdown_pct}%"
         f"   sharpe {sharpe}"
@@ -225,7 +245,7 @@ def ingest(
     mode: Annotated[
         IngestMode, typer.Option("--mode", help="APPEND_ONLY, REPLACE_RANGE, or DRY_RUN.")
     ] = IngestMode.APPEND_ONLY,
-    log_level: LogLevel = "INFO",
+    log_level: LogLevel = "WARNING",
     log_format: LogFormat = "console",
 ) -> None:
     """Register and ingest a configured raw source into the warehouse."""
@@ -237,6 +257,7 @@ def ingest(
         source = ConfigLoader(config_root or DEFAULT_CONFIG_ROOT).load_one(
             "source", source_id, DataSourceConfig
         )
+        _progress(f"Loading {source_id}. This can take a minute.")
         report = ingest_source(
             source,
             warehouse_path=warehouse,
@@ -389,8 +410,14 @@ def new_strategy(
         "run the example's tests",
         "backtest it on your AUD/JPY data",
     )
+    command_width = max(len(command) for command in result.next_commands)
     for number, (command, label) in enumerate(zip(result.next_commands, labels, strict=True), 1):
-        typer.echo(f"  {number}. {command:<44} {label}")
+        typer.echo(f"  {number}. {command:<{command_width}}  {label}")
+    typer.echo("")
+    typer.echo(
+        "Before a run you want to keep, save your files: git add -A, then "
+        'git commit -m "Add my strategy". Otherwise the result is stamped untrusted.'
+    )
 
 
 def main() -> None:

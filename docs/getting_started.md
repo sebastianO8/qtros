@@ -99,6 +99,8 @@ data.
 
 ### 2. Try it unchanged
 
+First [save your work](#save-your-work), or the result will be marked untrusted. Then:
+
 ```bash
 qtros validate my_first_idea
 ```
@@ -110,6 +112,9 @@ python -m pytest -q tests/test_my_first_idea.py
 ```bash
 qtros run my_first_idea
 ```
+
+This run shows 2025 results. That is fine for looking at the example, but if you plan to keep its
+rule and only change the numbers, skip it and go straight to step 3.
 
 ### 3. Make it yours
 
@@ -125,7 +130,13 @@ Search the new files for `EDIT HERE`. In this order:
    - Copy `config/backtest/my_first_idea.yaml` to `config/backtest/my_first_idea_dev.yaml`.
    - In the copy, set `date_range` to end on `2025-01-01` and delete the whole `validation:`
      section.
-   - Run it with `qtros run my_first_idea_dev`.
+   - Run it with `qtros run my_first_idea_dev --allow-gaps`. The vendor's 2023–2024 files are
+     missing 6.4% of their prices, and QTROS normally stops above 5%. `--allow-gaps` continues and
+     marks the run as not publishable, which is fine while you are still working on the idea.
+
+   When the idea is finished, run `qtros run my_first_idea` once. The summary will still say the
+   half-year windows from 2023 and 2024 are not a fresh test. What matters is that `out_of_sample`
+   is not in that list.
 3. **The numbers.** `entry_z`, `stop_atr` and `target_atr`, also in that file.
 4. **The rule.** In the `.py` file. You need some Python for this, or ask an AI coding agent to do
    it. The agent should follow [`CLAUDE.md`](../CLAUDE.md).

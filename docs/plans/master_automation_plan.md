@@ -126,6 +126,30 @@ Supplementary PI rulings from the same message:
 
 ## 2. Verified baseline
 
+### 2.0000 Current state (2026-12-16)
+
+The sections below this one are a dated record and are left as written. Where they disagree with
+this section, this section is current.
+
+| Check | Result |
+|---|---|
+| The seven-check gate (directive A1) | All exit 0; 617 tests pass |
+| GitHub Actions | Runs the same seven checks on every push to `main`; first run passed on `098e6c6` |
+
+Built since 2026-10-03: `uv.lock`; HistData AUD/JPY 2023-2025 ingest; first real-data runs;
+`audjpy_asian_sweep` 1.0.0; mechanism tags on trades (protected edit, PI sign-off 2026-12-13);
+in-sample/out-of-sample and walk-forward testing (ASS-011); CI; and the usability phase: `qtros
+check`, `qtros compare`, `qtros new-strategy`, plain-language summaries, and beginner guidance on
+errors.
+
+Operating model since 2026-12-13: the lead agent plans, hands scoped tasks to worker agents,
+reviews, and commits gate-green work locally. Protected files, rulings and pushes stay with the
+PI (see `CLAUDE.md`).
+
+Waiting on the PI, with recommendations in
+[`docs/proposals/usability_phase_findings.md`](../proposals/usability_phase_findings.md): trading
+costs, the partial-exit design, older data, and the "publishable" rule.
+
 ### 2.000 Merged to `main` with the full toolchain green (2026-10-03)
 
 | Check | Result |
@@ -234,7 +258,10 @@ The hard gate under A1 is the full toolchain since 2026-10-03: `check_sources.py
 | 4 | ✅ Timekeeping, config tree, builder, analytics, persistence (Day 6) | A1 | A5 #4 |
 | 5 | ✅ `cli.py`, `workflow.py`, DuckDB-backed `qtros run`, HTML render, registry export; import-linter green | A1 + import-linter | A5 #5 |
 | 6 | ✅ Merged to `main`; ruff/mypy sprint complete; full toolchain is the gate | A1 (full) | A5 |
-| 7 | Phase 2: `uv.lock`; real Dukascopy ingest + first real-data run; tune G-1 limits on real volatility; `audjpy_asian_sweep`; prop-firm daily rules | A1 (full) | A5 |
+| 7 | Phase 2. ✅ `uv.lock`, first real-data runs (HistData), `audjpy_asian_sweep` 1.0.0. Open: real Dukascopy ingest (its website terms need checking first), prop-firm daily rules | A1 (full) | A5 |
+| 8 | ✅ Out-of-sample and walk-forward testing; CI | A1 (full) | A5 |
+| 9 | ✅ Usability phase (2026-12-16): setup check, plain summaries, run comparison, strategy starter, error guidance, guide and glossary | A1 (full) | PI |
+| 10 | Next, each needing a PI decision: correct trading costs; "publishable" requires the fair tests; partial exit and breakeven; older unseen data | A1 (full) | PI |
 
 Each step begins by re-running the gate on the untouched tree, so a red inherited from outside the session is reported rather than blamed on the step.
 
