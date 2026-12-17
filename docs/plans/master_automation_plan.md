@@ -133,7 +133,7 @@ this section, this section is current.
 
 | Check | Result |
 |---|---|
-| The seven-check gate (directive A1) | All exit 0; 618 tests pass |
+| The seven-check gate (directive A1) | All exit 0; 620 tests pass |
 | GitHub Actions | Runs the same seven checks on every push to `main`; first run passed on `098e6c6` |
 
 Built since 2026-10-03: `uv.lock`; HistData AUD/JPY 2023-2025 ingest; first real-data runs;
@@ -146,9 +146,12 @@ Operating model since 2026-12-13: the lead agent plans, hands scoped tasks to wo
 reviews, and commits gate-green work locally. Protected files, rulings and pushes stay with the
 PI (see `CLAUDE.md`).
 
+Done 2026-12-17 with PI approval: trading costs corrected (ASS-003), "publishable" requires the
+out-of-sample and walk-forward gates, and two packages that do not exist removed from the
+import contract.
+
 Waiting on the PI, with recommendations in
-[`docs/proposals/usability_phase_findings.md`](../proposals/usability_phase_findings.md): trading
-costs, the partial-exit design, older data, and the "publishable" rule.
+[`docs/proposals/usability_phase_findings.md`](../proposals/usability_phase_findings.md): older data.
 
 ### 2.000 Merged to `main` with the full toolchain green (2026-10-03)
 

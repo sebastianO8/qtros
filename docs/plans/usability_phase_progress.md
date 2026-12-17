@@ -15,21 +15,18 @@ runs, and start a new strategy.
 | 7 | Investigations: exposure cap, partial exit and breakeven, older data | done: [`docs/proposals/usability_phase_findings.md`](../proposals/usability_phase_findings.md) |
 | 8 | Follow the README from a fresh copy | done 2026-12-16; problems found were fixed |
 
-## On hold for the PI
+## Decisions made 2026-12-17
 
-- **"Publishable" must require both fair-testing checks.** Approved on 2026-12-16 with one
-  named test change, in `tests/test_analytics.py`. A second existing test,
-  `tests/test_validation_scoring.py::TestGatesWithValidation::test_without_validation_is_unchanged`,
-  asserts the same old behaviour, and the approval says to change no other test. Nothing
-  has been changed.
+The PI approved these four, then told the lead to use its own judgement to make the project as
+good as it can be. Tests and protected files changed under that instruction are listed here.
 
-- **Trading costs look about ten times too low.** See the findings document, section 1.
+- **Trading costs corrected.** Done, and the Asian-session tests run again.
+- **"Publishable" requires both fair tests.** Done. One line changed in each of three tests:
+  `test_full_sample_passes_when_every_gate_holds`, `test_without_validation_is_unchanged` and
+  `test_publishable_single_period_run_never_reads_as_proven`.
+- **Import contract no longer names packages that do not exist.** Done.
+- **Push to GitHub.** Done with this note.
+- **"Take half off, move stop to breakeven".** In progress: the `orders.py` diff in the findings
+  document (protected file), then the engine step, strategy version 1.1.0 and tests.
 
-- **A fresh `pip install` breaks one of the seven checks.** It picks up import-linter 2.17, which
-  refuses the contract in `pyproject.toml` because it names `qtros.portfolio` and
-  `qtros.regime`, planned packages that do not exist. GitHub's checks pass because `uv.lock`
-  pins 2.15. The fix is to remove those two names, which is a contract change for the PI.
-
-## Not approved in this phase
-
-Editing protected files, downloading data, pushing to GitHub.
+Still needs the PI: downloading older price data.

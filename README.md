@@ -12,9 +12,8 @@ Asian-session strategy I first tested as a single script.
 **Status in one paragraph.** The full pipeline works: price files are loaded, checked for
 quality, run through a simulated broker with risk limits, scored against written pass/fail
 rules, and saved as a report that starts with a plain-language summary. **No strategy here has
-been shown to make money.** The main one, an Asian-session idea, lost 18.1% over 2023–2025 in
-212 trades, and [its trading costs are probably set too low](docs/proposals/usability_phase_findings.md),
-so the real result is likely worse.
+been shown to make money.** The main one, an Asian-session idea, lost 29.9% over 2023–2025 in
+212 trades. It lost money even before trading costs.
 
 **New here?** Start with [Use it](#use-it). Words you don't know are in the
 [glossary](docs/glossary.md), and the [getting-started guide](docs/getting_started.md)
@@ -315,15 +314,23 @@ Run `20261214-AUDJPY_ASIAN_SWEEP-d489f900`, with the same strategy and data. The
 turned off so that the run covered the whole period. The 10% drawdown *rule* still applied to
 the score.
 
-| | Result |
-|---|---|
-| Full period, 2023–2025 | 212 trades, −¥18,146 on ¥100,000 (−18.1%) |
-| Biggest fall | 28.1%, over the 10% limit |
-| Earlier part, 2023–2024 | 140 trades, −¥11,873 |
-| Later part, 2025 | 72 trades, −¥6,993 |
-| Half-year windows | 4 of 6 lost money |
-| Signals refused | 427 of 639, by the 10× exposure cap |
-| Verdict | **FAIL**, and not publishable: every period tested overlaps the dates the strategy was designed on |
+**This run, and the two above, used trading costs about ten times too low.** The spread had been
+entered in pips where the system expects ticks. It was corrected on 17 December 2026 to 1.5 pips
+with no separate commission, and the test was run again as `20261217-AUDJPY_ASIAN_SWEEP-e6a5763f`.
+
+| | Old costs (too low) | Corrected costs |
+|---|---|---|
+| Full period, 2023–2025, on ¥100,000 | 212 trades, −¥18,146 (−18.1%) | 212 trades, −¥29,862 (−29.9%) |
+| Biggest fall (limit 10%) | 28.1% | 37.2% |
+| Earlier part, 2023–2024 | 140 trades, −¥11,873 | 139 trades, −¥22,554 |
+| Later part, 2025 | 72 trades, −¥6,993 | 73 trades, −¥12,177 |
+| Half-year windows that lost money | 4 of 6 | 5 of 6 |
+| Signals refused by the 10× exposure cap | 427 of 639 | 427 of 639 |
+| Verdict | **FAIL** | **FAIL** |
+
+Neither run is publishable: every period tested overlaps the dates the strategy was designed on.
+With the corrected costs, ¥18,000 of the loss was trading costs; the other ¥11,862 was the trades
+themselves.
 
 **The strategy lost money in both parts.** This is a fuller answer than the 22-trade run above,
 but still not a final one: 212 trades is below the 400 required, two-thirds of its signals never
@@ -345,14 +352,12 @@ traded, and the original's partial exit is missing.
 ### What is unfinished
 
 - **No strategy has passed.** One lost money; the other made no trades.
-- **Trading costs are probably about ten times too low**, so results are too optimistic. This and
-  the next two points are explained in
-  [the findings](docs/proposals/usability_phase_findings.md).
+- **Trading costs are a typical figure, not a real broker's.** AUD/JPY uses 1.5 pips with no
+  commission. Put your own broker's numbers in `config/instruments/AUDJPY.yaml` and
+  `config/friction/retail_fx_typical.yaml`.
 - **The Asian-session port is partial.** The original's partial exit and breakeven stop are
   designed but not built.
 - **There is no unseen data.** Every price file loaded covers the dates the strategy was designed on.
-- **"Publishable" does not yet require the fair tests.** A run that skipped them could still be
-  called publishable. The summary says when they were skipped.
 - **A drawdown halt ends a run for good.** The `research_no_halt` risk profile avoids this for
   research runs. Prop-firm daily rules can be written in a config but are not enforced.
 - **The reference strategy needs volume data**, which the free files don't have.

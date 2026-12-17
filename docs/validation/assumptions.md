@@ -166,6 +166,11 @@ Slippage cannot be configured negative — the constructor refuses it. A configu
 which all costs are zero requires `acknowledge_zero_friction=True`; it cannot arise by
 omission or by default.
 
+**Configured values (2026-12-17).** AUD/JPY 15 ticks (1.5 pips), CAD/JPY 22 ticks (2.2 pips,
+not checked against a broker), no separate commission. Before that date the spreads were 1.8
+and 2.2 *ticks* and the commission 6 *yen* per lot, a units mix-up that understated costs about
+tenfold. `tests/test_builder.py::TestCommittedCosts` refuses a yen-pair spread under half a pip.
+
 **Note on phrasing.** The ARCH-006 authorisation described this as "fixed per-share and
 percentage friction". The implemented model is **per-lot commission and tick-based spread and
 slippage**, which is what FX and futures contracts actually quote. A per-share or percentage

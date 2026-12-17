@@ -1,7 +1,11 @@
 # Usability phase: what the investigations found
 
-Written 2026-12-16 by the lead agent for the PI. Nothing described here has been changed in
-the project. Each section ends with a recommendation that needs a PI decision.
+Written 2026-12-16 by the lead agent for the PI, before anything was changed.
+
+**Update, 2026-12-17.** The PI approved sections 1 and 5, and both are done. The corrected-cost
+result was confirmed by a real run, `20261217-AUDJPY_ASIAN_SWEEP-e6a5763f`. Section 5 turned out to
+need three test changes, not two; the third is in `tests/test_plain_summary.py`. Section 2 needs no
+change. The text below is kept as written.
 
 ## 1. Trading costs look about ten times too low
 
