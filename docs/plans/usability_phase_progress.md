@@ -32,4 +32,5 @@ good as it can be. Tests and protected files changed under that instruction are 
   Result: −37.5%, worse than 1.0.0.
 - **Running the same test twice in a day** now says so at once and explains what to do.
 
-Still needs the PI: downloading older price data.
+- **Older price data** downloaded with the PI's approval: 2010-2017 loaded except 2012, 2018-2022
+  sealed. See [`docs/data_periods.md`](../data_periods.md).

@@ -56,5 +56,7 @@ Both tiers include formatting, import order, and docstrings.
 
 - The repository is public. Never commit vendor market data; `data_lake/` and `results/`
   are gitignored.
+- Never open, unzip, load or summarise anything in `data_lake/sealed/` (AUD/JPY 2018-2022). It is
+  for one final test, and only the PI decides when. See `docs/data_periods.md`.
 - Push only when the PI asks. Local commits of gate-green work need no request (see
   "Who does what").

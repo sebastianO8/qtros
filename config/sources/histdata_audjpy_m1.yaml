@@ -5,6 +5,8 @@
 # releases (08:30 New York local) spike at 08:30 on the file's clock in both summer and
 # winter (2023-07-07, 2024-01-05, 2024-03-08, 2024-07-05, 2025-07-03), and Friday closes
 # land at 16:59 year-round. A fixed-EST reading puts every summer bar one hour late.
+# The 2010, 2011 and 2013-2017 files were checked the same way on 2026-12-17 and agree. Do not
+# add 2012 (the vendor file holds only October) or 2018-2022 (sealed; see docs/data_periods.md).
 # DST transitions fall on Sunday 02:00 while FX is closed, so STRICT_RAISE never fires on
 # real rows; if it ever does, ingestion stops rather than guessing.
 # Volume: HistData publishes 0 for every bar, meaning "not provided". It is deliberately

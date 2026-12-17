@@ -151,8 +151,7 @@ out-of-sample and walk-forward gates, and two packages that do not exist removed
 import contract. Scale-outs built (ASS-012; `domain/orders.py` changed on the PI's instruction to
 the lead to use its own judgement), with `audjpy_asian_sweep` 1.1.0.
 
-Waiting on the PI, with recommendations in
-[`docs/proposals/usability_phase_findings.md`](../proposals/usability_phase_findings.md): older data.
+Older data was downloaded the same day; `docs/data_periods.md` says which years may be used for what.
 
 ### 2.000 Merged to `main` with the full toolchain green (2026-10-03)
 
@@ -266,7 +265,8 @@ The hard gate under A1 is the full toolchain since 2026-10-03: `check_sources.py
 | 8 | ✅ Out-of-sample and walk-forward testing; CI | A1 (full) | A5 |
 | 9 | ✅ Usability phase (2026-12-16): setup check, plain summaries, run comparison, strategy starter, error guidance, guide and glossary | A1 (full) | PI |
 | 10 | ✅ Trading costs corrected; "publishable" requires the fair tests; partial exit and breakeven (2026-12-17) | A1 (full) | PI |
-| 11 | Next, needing a PI decision: older unseen data | A1 (full) | PI |
+| 11 | ✅ Older data (2026-12-17): 2010-2017 loaded except 2012; 2018-2022 sealed (`docs/data_periods.md`) | A1 (full) | PI |
+| 12 | Next, needing a PI decision: the first test on years no strategy was designed on | A1 (full) | PI |
 
 Each step begins by re-running the gate on the untouched tree, so a red inherited from outside the session is reported rather than blamed on the step.
 

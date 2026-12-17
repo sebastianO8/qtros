@@ -167,6 +167,9 @@ Price data is not included, because it belongs to the vendor.
 qtros ingest histdata_audjpy_m1
 ```
 
+The same page has older years, back to 2002. They are optional. Before using them, read
+[which data may be used for what](docs/data_periods.md).
+
 ### 3. Check your setup
 
 ```bash
@@ -373,7 +376,9 @@ traded, and this version leaves out the original's partial exit.
 - **Trading costs are a typical figure, not a real broker's.** AUD/JPY uses 1.5 pips with no
   commission. Put your own broker's numbers in `config/instruments/AUDJPY.yaml` and
   `config/friction/retail_fx_typical.yaml`.
-- **There is no unseen data.** Every price file loaded covers the dates the strategy was designed on.
+- **No strategy has been tested on unseen data yet.** Prices for 2010–2017 (except 2012) are now
+  loaded, and 2018–2022 is kept unopened for a final test. See
+  [which data may be used for what](docs/data_periods.md).
 - **A drawdown halt ends a run for good.** The `research_no_halt` risk profile avoids this for
   research runs. Prop-firm daily rules can be written in a config but are not enforced.
 - **The reference strategy needs volume data**, which the free files don't have.
