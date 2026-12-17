@@ -39,7 +39,7 @@ from qtros.data.fingerprint import compute_fingerprint
 from qtros.data.ingestion import IngestionService, default_path_guard
 from qtros.data.store import WarehouseStore
 from qtros.domain.enums import IngestMode
-from qtros.domain.errors import CoverageError
+from qtros.domain.errors import CoverageRefusedError, NoBarsStoredError
 from qtros.domain.identifiers import InstrumentId, RunId
 from qtros.engine.backtester import ReconciliationFailedError
 from qtros.engine.builder import RunComponents, build_run, compute_features, run_from_config
@@ -226,7 +226,7 @@ def load_bars(
             instrument_id=instrument_id, timeframe=timeframe, start_utc=start, end_utc=end
         )
     if frame.height == 0:
-        raise CoverageError(
+        raise NoBarsStoredError(
             "no bars stored for the requested window; ingest the source first",
             instrument_id=str(instrument_id),
             timeframe=str(timeframe),
@@ -253,7 +253,7 @@ def load_bars(
     }
     if not accepted:
         if not allow_gaps:
-            raise CoverageError(
+            raise CoverageRefusedError(
                 "stored bars do not meet coverage requirements; re-run with gaps allowed "
                 "to proceed under a watermark",
                 **detail,

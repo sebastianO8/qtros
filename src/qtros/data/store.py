@@ -31,7 +31,7 @@ import duckdb
 import structlog
 
 from qtros.domain.enums import IngestMode, Timeframe
-from qtros.domain.errors import WarehouseError
+from qtros.domain.errors import WarehouseError, WarehouseOpenError
 from qtros.domain.identifiers import InstrumentId, SourceId
 
 if TYPE_CHECKING:
@@ -224,10 +224,19 @@ class WarehouseStore:
             # Non-negotiable: TIMESTAMPTZ rendering follows the session zone.
             self._conn.execute("SET TimeZone='UTC';")
         except duckdb.Error as exc:  # pragma: no cover - environment dependent
-            raise WarehouseError(
+            # The reason is classified here, beside the DuckDB import, so callers match on
+            # it instead of on DuckDB's wording.
+            if "lock" in str(exc).lower():
+                reason = "locked"
+            elif not Path(target).exists():
+                reason = "missing"
+            else:
+                reason = "damaged"
+            raise WarehouseOpenError(
                 "Failed to open the DuckDB warehouse",
                 path=target,
                 read_only=self._read_only,
+                reason=reason,
             ) from exc
 
         _LOGGER.info("warehouse.connected", path=target, read_only=self._read_only)

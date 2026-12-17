@@ -17,6 +17,7 @@ from qtros.configuration.loader import ConfigLoader, ResolvedBacktestConfig
 from qtros.configuration.models.source import DataSourceConfig
 from qtros.domain.enums import IngestMode
 from qtros.domain.errors import QtrosError
+from qtros.guidance import GuidanceContext, check_log_options, dropped_runs_warning, render_error
 from qtros.logging_setup import configure_logging
 
 if TYPE_CHECKING:
@@ -59,10 +60,17 @@ def _load(target: str, config_root: Path | None) -> ResolvedBacktestConfig:
     return ConfigLoader(root).load_backtest(backtest_id)
 
 
-def _fail(exc: QtrosError) -> None:
-    """Report a deliberate system error and exit non-zero."""
-    typer.secho(f"error: {exc}", err=True, fg=typer.colors.RED)
+def _fail(exc: QtrosError, ctx: GuidanceContext | None = None) -> None:
+    """Report a deliberate system error (what happened, what to do) and exit non-zero."""
+    for line in render_error(exc, ctx or GuidanceContext()):
+        typer.secho(line, err=True, fg=typer.colors.RED if line.startswith("error:") else None)
     raise typer.Exit(code=1)
+
+
+def _setup_logging(level: str, log_format: str) -> None:
+    """Validate the log options, then configure logging (before anything can log)."""
+    check_log_options(level, log_format)
+    configure_logging(level, log_format)
 
 
 ConfigRoot = Annotated[
@@ -80,11 +88,12 @@ def validate(
     log_format: LogFormat = "console",
 ) -> None:
     """Resolve a backtest composition and print its Directive 10 hashes."""
-    configure_logging(log_level, log_format)
+    ctx = GuidanceContext("validate", target, config_root or DEFAULT_CONFIG_ROOT)
     try:
+        _setup_logging(log_level, log_format)
         resolved = _load(target, config_root)
     except QtrosError as exc:
-        _fail(exc)
+        _fail(exc, ctx)
         return
     hashes = resolved.hashes()
     typer.echo(f"backtest      {resolved.backtest.run_label}")
@@ -155,14 +164,14 @@ def run(
     log_format: LogFormat = "console",
 ) -> None:
     """Run a backtest end to end against ingested data and write results/{run_id}/."""
-    from qtros.workflow import execute
-
+    ctx = GuidanceContext("run", target, config_root or DEFAULT_CONFIG_ROOT)
     try:
+        # Logging first: loading the strategies logs at DEBUG while it imports them.
+        _setup_logging(log_level, log_format)
+        from qtros.workflow import execute  # imports the strategies: after logging is set
+
         resolved = _load(target, config_root)
-        configure_logging(
-            log_level or resolved.backtest.runtime.log_level,
-            log_format or resolved.backtest.runtime.log_format,
-        )
+        ctx.source_id = resolved.source.source_id
         outcome = execute(
             resolved,
             warehouse_path=warehouse or resolved.backtest.paths.warehouse,
@@ -174,7 +183,7 @@ def run(
             run_command=f"qtros run {target}",
         )
     except QtrosError as exc:
-        _fail(exc)
+        _fail(exc, ctx)
         return
 
     if outcome.summary is not None:
@@ -220,10 +229,11 @@ def ingest(
     log_format: LogFormat = "console",
 ) -> None:
     """Register and ingest a configured raw source into the warehouse."""
-    from qtros.workflow import ingest_source
-
-    configure_logging(log_level, log_format)
+    ctx = GuidanceContext("ingest", source_id, config_root or DEFAULT_CONFIG_ROOT, source_id)
     try:
+        _setup_logging(log_level, log_format)
+        from qtros.workflow import ingest_source  # imports the strategies: after logging is set
+
         source = ConfigLoader(config_root or DEFAULT_CONFIG_ROOT).load_one(
             "source", source_id, DataSourceConfig
         )
@@ -235,7 +245,7 @@ def ingest(
             mode=mode,
         )
     except QtrosError as exc:
-        _fail(exc)
+        _fail(exc, ctx)
         return
     typer.echo(f"source        {report.source_id}   mode {report.mode}")
     typer.echo(
@@ -306,12 +316,18 @@ def registry(
     """Rebuild the derived strategy registry from results/."""
     from qtros.persistence.registry import export_registry
 
-    configure_logging(log_level, log_format)
     try:
+        _setup_logging(log_level, log_format)
         exported = export_registry(results_root, output, decisions_path=decisions)
     except QtrosError as exc:
         _fail(exc)
         return
+    if exported.dropped_run_ids:
+        typer.secho(
+            dropped_runs_warning(len(exported.dropped_run_ids), results_root),
+            err=True,
+            fg=typer.colors.YELLOW,
+        )
     typer.echo(f"runs          {len(exported.entries)}")
     typer.echo(f"markdown      {exported.markdown_path}")
     typer.echo(f"json          {exported.json_path}")

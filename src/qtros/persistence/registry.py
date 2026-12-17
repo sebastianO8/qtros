@@ -19,7 +19,7 @@ from typing import TYPE_CHECKING, Any, Final
 import structlog
 import yaml
 
-from qtros.domain.errors import ConfigurationError
+from qtros.domain.errors import ConfigurationError, RegistryRefusedError
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
@@ -289,11 +289,28 @@ class RegistryExport:
         markdown_path: The committed Markdown table.
         json_path: The machine-readable index beside it.
         entries: Rows exported.
+        dropped_run_ids: Runs the previous registry listed that ``results/`` no longer
+            holds, so the rebuilt registry no longer lists them. Empty when nothing was
+            lost.
     """
 
     markdown_path: Path
     json_path: Path
     entries: tuple[RegistryEntry, ...]
+    dropped_run_ids: tuple[str, ...] = ()
+
+
+def _recorded_run_ids(json_path: Path) -> tuple[str, ...]:
+    """Return the run ids an existing registry index lists (none if absent or unreadable)."""
+    if not json_path.is_file():
+        return ()
+    try:
+        rows = json.loads(json_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return ()
+    if not isinstance(rows, list):
+        return ()
+    return tuple(str(row["run_id"]) for row in rows if isinstance(row, dict) and "run_id" in row)
 
 
 def export_registry(
@@ -308,11 +325,26 @@ def export_registry(
 
     Returns:
         The export record.
+
+    Raises:
+        RegistryRefusedError: If ``results_root`` holds no runs while the existing registry
+            lists some: rebuilding would silently replace a record with an empty one, which
+            is almost always a command run from the wrong folder.
     """
     entries = scan_results(results_root, load_decisions(decisions_path))
+    json_path = markdown_path.with_suffix(".json")
+    recorded = _recorded_run_ids(json_path)
+    if not entries and recorded:
+        raise RegistryRefusedError(
+            "no runs found, so the registry was left as it is",
+            results_root=str(results_root),
+            registry=str(markdown_path),
+            recorded_runs=len(recorded),
+        )
+    kept = {entry.run_id for entry in entries}
+    dropped = tuple(run_id for run_id in recorded if run_id not in kept)
     markdown_path.parent.mkdir(parents=True, exist_ok=True)
     markdown_path.write_text(render_registry_markdown(entries), encoding="utf-8")
-    json_path = markdown_path.with_suffix(".json")
     json_path.write_text(
         json.dumps(
             [asdict(e) | {"outlier_check": e.outlier_check} for e in entries],
@@ -323,7 +355,12 @@ def export_registry(
         encoding="utf-8",
     )
     _LOGGER.info("registry.exported", runs=len(entries), markdown=str(markdown_path))
-    return RegistryExport(markdown_path=markdown_path, json_path=json_path, entries=entries)
+    return RegistryExport(
+        markdown_path=markdown_path,
+        json_path=json_path,
+        entries=entries,
+        dropped_run_ids=dropped,
+    )
 
 
 __all__ = [

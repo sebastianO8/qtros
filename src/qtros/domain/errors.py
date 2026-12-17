@@ -47,6 +47,62 @@ class ConfigurationError(QtrosError):
     """Configuration could not be loaded, resolved, or validated."""
 
 
+class ConfigRootNotFoundError(ConfigurationError):
+    """The config folder does not exist (usually the command ran from the wrong folder).
+
+    Context: ``root``.
+    """
+
+
+class ConfigFileNotFoundError(ConfigurationError):
+    """A configuration file does not exist.
+
+    Context: ``path``, and where known ``family`` (e.g. ``risk``), ``identifier`` (the
+    name asked for), ``available`` (names that do exist), ``setting`` (the YAML key that
+    named the missing file) and ``origin`` (the file holding that key).
+    """
+
+
+class ConfigSyntaxError(ConfigurationError):
+    """A configuration file is not valid YAML.
+
+    Context: ``path``, and where the parser reports them ``line`` and ``column`` (both
+    1-based) and ``problem``.
+    """
+
+
+class ConfigValidationError(ConfigurationError):
+    """A configuration file parsed but does not match its schema.
+
+    Context: ``path``, ``errors``: a list of dicts with ``loc`` (dotted setting name),
+    ``msg``, ``type`` (the schema library's error code), ``cause`` (class name of our own
+    validator error, if any) and, for unknown keys, ``valid_keys``.
+    """
+
+
+class StrategyConfigNotFoundError(ConfigurationError):
+    """No strategy config file matches the strategy id and version a backtest names.
+
+    Context: ``strategy_id``, ``strategy_version``, ``searched``, ``available`` (the
+    strategy ids that do have a config file).
+    """
+
+
+class UsageError(QtrosError):
+    """A command-line option has a value the command cannot accept.
+
+    Context: ``option`` (e.g. ``--log-level``), ``value``, ``valid`` (accepted values).
+    """
+
+
+class RegistryRefusedError(QtrosError):
+    """The registry was not rebuilt because that would erase recorded runs.
+
+    Context: ``results_root``, ``registry`` (the file that would be replaced),
+    ``recorded_runs``.
+    """
+
+
 # --------------------------------------------------------------------------------------
 # Layer 0 — data
 # --------------------------------------------------------------------------------------
@@ -60,6 +116,14 @@ class WarehouseError(DataError):
     """The DuckDB warehouse could not be opened, migrated, or written."""
 
 
+class WarehouseOpenError(WarehouseError):
+    """The warehouse file could not be opened.
+
+    Context: ``path``, ``read_only``, and ``reason``: ``missing``, ``locked``,
+    ``damaged`` or ``unknown``.
+    """
+
+
 class SourceValidationError(DataError):
     """A raw data source failed validation and was not ingested.
 
@@ -69,8 +133,37 @@ class SourceValidationError(DataError):
     """
 
 
+class SourceFolderMissingError(SourceValidationError):
+    """The raw-data folder a source reads from does not exist.
+
+    Context: ``source_id``, ``root_path``.
+    """
+
+
+class NoSourceFilesError(SourceValidationError):
+    """The raw-data folder has no file matching the source's pattern.
+
+    Context: ``source_id``, ``root_path``, ``glob_pattern``, ``zip_files`` (how many
+    ``.zip`` files sit in the folder instead).
+    """
+
+
+class SourceFormatError(SourceValidationError):
+    """A raw file does not have the layout the source's config describes.
+
+    Context: ``path``, ``missing`` and ``header`` (the columns the file has).
+    """
+
+
 class IngestionError(DataError):
     """A registered source failed during parsing or loading."""
+
+
+class SourceParseError(IngestionError):
+    """A raw file could not be parsed with the layout the source's config describes.
+
+    Context: ``path``, ``source_id``, ``file_format``, ``cause``.
+    """
 
 
 class TimezoneError(DataError):
@@ -86,6 +179,20 @@ class CoverageError(DataError):
 
     Distinct from :class:`IngestionError`: the data loaded correctly, it is simply
     not good enough to backtest on.
+    """
+
+
+class NoBarsStoredError(CoverageError):
+    """The warehouse holds no bars at all for the requested window.
+
+    Context: ``instrument_id``, ``timeframe``, ``start``, ``end``, ``warehouse``.
+    """
+
+
+class CoverageRefusedError(CoverageError):
+    """Bars exist but have gaps or defects beyond what the source tolerates.
+
+    Context: the coverage counts (``unexpected_gaps``, ``missing_bar_fraction``, ...).
     """
 
 

@@ -46,6 +46,10 @@ from qtros.domain.enums import (
 )
 from qtros.domain.errors import (
     IngestionError,
+    NoSourceFilesError,
+    SourceFolderMissingError,
+    SourceFormatError,
+    SourceParseError,
     SourceValidationError,
     TimezoneError,
 )
@@ -162,11 +166,12 @@ class IngestionService:
 
         files: tuple[Path, ...] = self._resolve_files(spec, root)
         if not files:
-            raise SourceValidationError(
+            raise NoSourceFilesError(
                 "Source glob matched no files",
                 source_id=str(spec.source_id),
                 root_path=str(root),
                 glob_pattern=spec.glob_pattern,
+                zip_files=sum(1 for _ in root.glob("*.zip")),
             )
 
         for path in files:
@@ -465,7 +470,7 @@ class IngestionService:
             SourceValidationError: If the root does not exist or is not a directory.
         """
         if not root.is_dir():
-            raise SourceValidationError(
+            raise SourceFolderMissingError(
                 "Source root does not exist or is not a directory",
                 source_id=str(spec.source_id),
                 root_path=str(root),
@@ -504,7 +509,7 @@ class IngestionService:
             name for name in spec.columns.all_columns() if name not in header
         )
         if missing:
-            raise SourceValidationError(
+            raise SourceFormatError(
                 "CSV header is missing mapped columns",
                 path=str(path),
                 missing=list(missing),
@@ -565,7 +570,7 @@ class IngestionService:
             else:
                 frame = pl.read_parquet(path, columns=wanted)
         except Exception as exc:
-            raise IngestionError(
+            raise SourceParseError(
                 "Failed to parse source file",
                 path=str(path),
                 source_id=str(spec.source_id),

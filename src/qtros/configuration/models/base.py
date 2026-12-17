@@ -57,6 +57,14 @@ def provenance(kind: ProvenanceClass) -> dict[str, Any]:
     return {"json_schema_extra": {PROVENANCE_KEY: kind.value}}
 
 
+class FloatInputError(ValueError):
+    """A float was given where an exact Decimal is required (the YAML value was unquoted)."""
+
+
+class DateOrderError(ValueError):
+    """A date range ends on or before the day it starts."""
+
+
 def reject_float_input(value: object) -> object:
     """Refuse a float where a Decimal is expected (D-2).
 
@@ -71,7 +79,7 @@ def reject_float_input(value: object) -> object:
             ``int`` subclass and would otherwise validate as ``Decimal("1")``.
     """
     if isinstance(value, float):
-        raise ValueError(
+        raise FloatInputError(
             "float input is not accepted for a Decimal field; quote the value in YAML "
             '(e.g. "0.001") so its exact decimal representation is preserved'
         )

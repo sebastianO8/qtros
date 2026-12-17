@@ -13,10 +13,10 @@ from __future__ import annotations
 
 import re
 from collections.abc import Callable, Mapping
-from typing import TYPE_CHECKING, Any, Final, TypeVar
+from typing import TYPE_CHECKING, Any, Final, TypeVar, get_args
 
 import yaml
-from pydantic import Field, ValidationError
+from pydantic import BaseModel, Field, ValidationError
 
 from qtros.configuration.hashing import ConfigHashes, compute_hashes
 from qtros.configuration.models.backtest import BacktestConfig
@@ -29,7 +29,14 @@ from qtros.configuration.models.reporting import ReportingConfig
 from qtros.configuration.models.risk import RiskLimitsConfig
 from qtros.configuration.models.source import DataSourceConfig
 from qtros.configuration.models.strategy import StrategyConfig
-from qtros.domain.errors import ConfigurationError
+from qtros.domain.errors import (
+    ConfigFileNotFoundError,
+    ConfigRootNotFoundError,
+    ConfigSyntaxError,
+    ConfigurationError,
+    ConfigValidationError,
+    StrategyConfigNotFoundError,
+)
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -163,13 +170,22 @@ def load_yaml_document(path: Path) -> dict[str, Any]:
         ConfigurationError: If the file is missing, is not a mapping, or uses anchors.
     """
     if not path.is_file():
-        raise ConfigurationError("configuration file not found", path=str(path))
+        raise ConfigFileNotFoundError("configuration file not found", path=str(path))
     text = path.read_text(encoding="utf-8")
     _refuse_composition(text, path)
     try:
         loaded = yaml.safe_load(text)
     except yaml.YAMLError as exc:
-        raise ConfigurationError("configuration file is not valid YAML", path=str(path)) from exc
+        mark = getattr(exc, "problem_mark", None)
+        where: dict[str, object] = (
+            {"line": mark.line + 1, "column": mark.column + 1} if mark is not None else {}
+        )
+        raise ConfigSyntaxError(
+            "configuration file is not valid YAML",
+            path=str(path),
+            problem=str(getattr(exc, "problem", "") or ""),
+            **where,
+        ) from exc
     if loaded is None:
         loaded = {}
     if not isinstance(loaded, dict):
@@ -218,18 +234,49 @@ def _migrate(family: str, document: dict[str, Any], path: Path) -> dict[str, Any
     return current
 
 
+def _valid_keys(model: type[BaseModel], loc: tuple[str | int, ...]) -> list[str]:
+    """Return the setting names that are valid where ``loc`` points (its parent's fields).
+
+    Walks nested models along ``loc[:-1]``; returns an empty list if the path leaves the
+    model tree (a list, a union), because a wrong suggestion is worse than none.
+    """
+    current: type[BaseModel] = model
+    for part in loc[:-1]:
+        field = current.model_fields.get(str(part))
+        if field is None:
+            return []
+        nested = [
+            arg
+            for arg in (field.annotation, *get_args(field.annotation))
+            if isinstance(arg, type) and issubclass(arg, BaseModel)
+        ]
+        if len(nested) != 1:
+            return []
+        current = nested[0]
+    return sorted(current.model_fields)
+
+
 def _validate(model: type[T], document: Mapping[str, Any], path: Path) -> T:
-    """Validate a document against a model, re-raising as a ConfigurationError."""
+    """Validate a document against a model, re-raising as a ConfigValidationError."""
     try:
         return model.model_validate(document)
     except ValidationError as exc:
-        raise ConfigurationError(
-            f"{model.__name__} failed validation",
-            path=str(path),
-            errors=[
-                {"loc": ".".join(str(part) for part in err["loc"]), "msg": err["msg"]}
-                for err in exc.errors()
-            ],
+        errors: list[dict[str, object]] = []
+        for err in exc.errors():
+            entry: dict[str, object] = {
+                "loc": ".".join(str(part) for part in err["loc"]),
+                "msg": err["msg"],
+                "type": err["type"],
+            }
+            cause = (err.get("ctx") or {}).get("error")
+            if cause is not None:
+                entry["cause"] = type(cause).__name__
+                entry["input"] = repr(err.get("input"))
+            if err["type"] == "extra_forbidden":
+                entry["valid_keys"] = _valid_keys(model, err["loc"])
+            errors.append(entry)
+        raise ConfigValidationError(
+            f"{model.__name__} failed validation", path=str(path), errors=errors
         ) from exc
 
 
@@ -252,7 +299,7 @@ class ConfigLoader:
 
     def __init__(self, root: Path) -> None:
         if not root.is_dir():
-            raise ConfigurationError("config root is not a directory", root=str(root))
+            raise ConfigRootNotFoundError("config root is not a directory", root=str(root))
         self._root: Path = root
 
     @property
@@ -270,18 +317,47 @@ class ConfigLoader:
             )
         return self._root / CONFIG_FAMILIES[family] / f"{identifier}.yaml"
 
-    def load_one(self, family: str, identifier: str, model: type[T]) -> T:
+    def load_one(
+        self,
+        family: str,
+        identifier: str,
+        model: type[T],
+        *,
+        setting: str | None = None,
+        origin: Path | None = None,
+    ) -> T:
         """Load and validate a single family member.
 
         Args:
             family: Family name from :data:`CONFIG_FAMILIES`.
             identifier: File stem.
             model: Model to validate against.
+            setting: The YAML key that named this file, for the error if it is missing.
+            origin: The file holding that key, for the same error.
 
         Returns:
             The validated, frozen model.
+
+        Raises:
+            ConfigFileNotFoundError: If the file does not exist; the error lists the
+                names that do.
         """
         path = self._family_path(family, identifier)
+        if not path.is_file():
+            directory = path.parent
+            available = (
+                sorted(p.stem for p in directory.glob("*.yaml")) if directory.is_dir() else []
+            )
+            context: dict[str, object] = {
+                "family": family,
+                "identifier": identifier,
+                "available": available,
+            }
+            if setting is not None:
+                context["setting"] = setting
+            if origin is not None:
+                context["origin"] = str(origin)
+            raise ConfigFileNotFoundError("configuration file not found", path=str(path), **context)
         document = _migrate(family, load_yaml_document(path), path)
         return _validate(model, document, path)
 
@@ -312,11 +388,21 @@ class ConfigLoader:
             ):
                 matches.append(_validate(StrategyConfig, document, path))
         if not matches:
-            raise ConfigurationError(
+            known_ids: set[str] = set()
+            for candidate in sorted(directory.glob("*.yaml")) if directory.is_dir() else []:
+                try:
+                    named = load_yaml_document(candidate).get("strategy_id")
+                except ConfigurationError:
+                    continue  # a broken file is reported when it is loaded, not here
+                if named:
+                    known_ids.add(str(named))
+            known = sorted(known_ids)
+            raise StrategyConfigNotFoundError(
                 "no strategy config matches the reference",
                 strategy_id=strategy_id,
                 strategy_version=strategy_version,
                 searched=str(directory),
+                available=known,
             )
         if len(matches) > 1:
             raise ConfigurationError(
@@ -326,11 +412,15 @@ class ConfigLoader:
             )
         return matches[0]
 
-    def resolve(self, backtest: BacktestConfig) -> ResolvedBacktestConfig:
+    def resolve(
+        self, backtest: BacktestConfig, *, origin: Path | None = None
+    ) -> ResolvedBacktestConfig:
         """Resolve every reference in a composition.
 
         Args:
             backtest: The composition record.
+            origin: The backtest's own file, named in the error when a reference is
+                missing.
 
         Returns:
             The flattened configuration.
@@ -339,16 +429,46 @@ class ConfigLoader:
             ConfigurationError: If a reference cannot be resolved or the parts disagree
                 (for example, the source describes a different instrument).
         """
-        instrument = self.load_one("instrument", backtest.instrument_id, InstrumentConfig)
-        source = self.load_one("source", backtest.source_id, DataSourceConfig)
+        instrument = self.load_one(
+            "instrument",
+            backtest.instrument_id,
+            InstrumentConfig,
+            setting="instrument_id",
+            origin=origin,
+        )
+        source = self.load_one(
+            "source", backtest.source_id, DataSourceConfig, setting="source_id", origin=origin
+        )
         strategy = self._load_strategy(
             backtest.strategy_ref.strategy_id, backtest.strategy_ref.strategy_version
         )
-        risk = self.load_one("risk", backtest.risk_ref, RiskLimitsConfig)
-        friction = self.load_one("friction", backtest.friction_ref, FrictionConfig)
-        reporting = self.load_one("reporting", backtest.reporting_ref, ReportingConfig)
-        calendar = self.load_one("calendar", instrument.calendar_id, CalendarConfig)
-        features = self.load_one("features", backtest.feature_set_id, FeatureSetConfig)
+        risk = self.load_one(
+            "risk", backtest.risk_ref, RiskLimitsConfig, setting="risk_ref", origin=origin
+        )
+        friction = self.load_one(
+            "friction", backtest.friction_ref, FrictionConfig, setting="friction_ref", origin=origin
+        )
+        reporting = self.load_one(
+            "reporting",
+            backtest.reporting_ref,
+            ReportingConfig,
+            setting="reporting_ref",
+            origin=origin,
+        )
+        calendar = self.load_one(
+            "calendar",
+            instrument.calendar_id,
+            CalendarConfig,
+            setting="calendar_id",
+            origin=self._family_path("instrument", backtest.instrument_id),
+        )
+        features = self.load_one(
+            "features",
+            backtest.feature_set_id,
+            FeatureSetConfig,
+            setting="feature_set_id",
+            origin=origin,
+        )
 
         if source.instrument_id != instrument.instrument_id:
             raise ConfigurationError(
@@ -383,4 +503,7 @@ class ConfigLoader:
         Returns:
             The flattened configuration.
         """
-        return self.resolve(self.load_one("backtest", identifier, BacktestConfig))
+        return self.resolve(
+            self.load_one("backtest", identifier, BacktestConfig),
+            origin=self._family_path("backtest", identifier),
+        )

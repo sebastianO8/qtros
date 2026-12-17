@@ -11,7 +11,7 @@ from datetime import date
 
 from pydantic import model_validator
 
-from qtros.configuration.models.base import QtrosConfig
+from qtros.configuration.models.base import DateOrderError, QtrosConfig
 
 
 class DateRangeConfig(QtrosConfig):
@@ -29,5 +29,5 @@ class DateRangeConfig(QtrosConfig):
     def _ordered(self) -> DateRangeConfig:
         """Require a non-empty range."""
         if self.end <= self.start:
-            raise ValueError("date_range.end must be after date_range.start")
+            raise DateOrderError("date_range.end must be after date_range.start")
         return self
