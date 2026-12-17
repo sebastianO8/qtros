@@ -24,6 +24,7 @@ gate, the fair tests included, passed. A single-period run never reads as proven
 
 from __future__ import annotations
 
+import textwrap
 from dataclasses import dataclass
 from datetime import timedelta
 from decimal import Decimal
@@ -51,6 +52,9 @@ if TYPE_CHECKING:
 
 SUMMARY_FILENAME: Final[str] = "summary.txt"
 """Name of the plain-text summary written into every run directory."""
+
+TEXT_WIDTH: Final[int] = 100
+"""Columns the plain-text version is wrapped to."""
 
 HUNDRED: Final[Decimal] = Decimal("100")
 ONE_DAY: Final[timedelta] = timedelta(days=1)
@@ -82,8 +86,8 @@ _GATE_WORDS: Final[dict[str, tuple[str, str]]] = {
     ),
     "significance_sample": ("Number of completed trades", "at least"),
     "oos_sharpe_decay_max_pct": (
-        "How much the steadiness score dropped on the held-back period the strategy never "
-        "saw, in %",
+        "How much the steadiness score dropped from the earlier (in-sample) period to the "
+        "held-back (out-of-sample) one, in %",
         "at most",
     ),
     "wfo_min_profit_factor": (
@@ -285,7 +289,7 @@ def _tested(
             f"separately, each time with a fresh account, on: the in-sample period "
             f"{_span(v.in_sample.start, v.in_sample.end)} (dates set aside for building it); "
             f"the out-of-sample period {_span(v.out_of_sample.start, v.out_of_sample.end)} "
-            f"(dates held back as unseen); and {len(v.walk_forward)} walk-forward windows "
+            f"(dates meant to be unseen); and {len(v.walk_forward)} walk-forward windows "
             "(consecutive periods with the rules unchanged)."
         )
     lines.append(f"Starting money: {_money(facts.initial_cash, facts.currency)} (simulated).")
@@ -677,8 +681,9 @@ def _next_steps(
             gates.watermarks
         ):
             steps.append(
-                "A fair test needs dates the strategy was not designed on. Test it on data "
-                f"from {development.end.isoformat()} onwards once you have it."
+                "A fair test needs dates the strategy was not designed on: before "
+                f"{development.start.isoformat()}, or from {development.end.isoformat()} "
+                "onwards, and only if nobody has looked at results on them."
             )
         steps.append(record)
     return PlainSection("What to do next", "", tuple(steps))
@@ -822,6 +827,18 @@ def plain_summary(
     )
 
 
+def _wrapped(text: str, first: str, rest: str) -> str:
+    """Wrap to a normal terminal's width without splitting commands or paths."""
+    return textwrap.fill(
+        text,
+        width=TEXT_WIDTH,
+        initial_indent=first,
+        subsequent_indent=rest,
+        break_long_words=False,
+        break_on_hyphens=False,
+    )
+
+
 def render_plain_text(summary: PlainSummary) -> str:
     """Render the summary as plain text, for the terminal and ``summary.txt``.
 
@@ -831,13 +848,12 @@ def render_plain_text(summary: PlainSummary) -> str:
     Returns:
         Text ending in a newline.
     """
-    out = ["PLAIN-LANGUAGE SUMMARY", summary.headline]
+    out = ["PLAIN-LANGUAGE SUMMARY", _wrapped(summary.headline, "", "")]
     for section in summary.sections:
+        joiner = " " if section.title.endswith("?") else ": "
         out.append("")
-        out.append(
-            f"{section.title} {section.answer}".rstrip() if section.answer else section.title
-        )
-        out.extend(f"  - {line}" for line in section.lines)
+        out.append(f"{section.title}{joiner}{section.answer}" if section.answer else section.title)
+        out.extend(_wrapped(line, "  - ", "    ") for line in section.lines)
     return "\n".join(out) + "\n"
 
 
